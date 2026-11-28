@@ -93,3 +93,44 @@ test("feed labels", () => {
   assert.equal(C.feedLabel({ kind: "buy", item: "growers", bags: 1, kg: 50 }), "1 × Growers mash (50 kg)");
   assert.equal(C.feedLabel({ kind: "check", item: "maize", kg: 12 }), "Stock check: 12 kg crushed maize left");
 });
+
+test("checklist lines: days in brackets, stable keys, eggs when laying", () => {
+  assert.deepEqual(C.parseChecklistLine("Mola Plus in the water (Mon, Wed, Fri)"), { text: "Mola Plus in the water", days: [1, 3, 5], label: "Mon, Wed, Fri" });
+  assert.deepEqual(C.parseChecklistLine("Fresh water"), { text: "Fresh water", days: null });
+  assert.deepEqual(C.parseChecklistLine("Kales (5 to 8 kg)"), { text: "Kales (5 to 8 kg)", days: null }, "brackets without day names stay in the text");
+  const mon = C.checklistFor({}, "2026-11-30"), sun = C.checklistFor({}, "2026-11-29");
+  assert.equal(mon.length, 6); assert.equal(sun.length, 5);
+  assert.equal(C.checklistFor({ eggsOn: true }, "2026-11-29").at(-1).key, "eggs");
+  assert.equal(C.itemKey("Fresh water"), C.itemKey("Fresh water"));
+  assert.equal(C.checklistFor({ checklist: ["Only this"] }, "2026-11-30").length, 1);
+});
+
+test("report: flock totals, mortality, money and checklist days", () => {
+  const S = {
+    settings: { bagKg: 50, bagPrice: 3400, maizeKg: 30, mixDays: 6, saleDate: "2026-12-20" },
+    pens: [{ id: "br", startCount: 259, archived: true, hatchDate: "2026-09-07" }, { id: "a", startCount: 0, hatchDate: "2026-09-07" }, { id: "b", startCount: 0, hens: 109, hatchDate: "2026-09-07" }],
+    flock: [
+      { kind: "bought", penId: "br", count: 0, amount: 28750, date: "2026-09-08" },
+      { kind: "sold", penId: "br", count: 58, amount: 22900, date: "2026-10-21" },
+      { kind: "moved", penId: "br", toPen: "a", count: 50, date: "2026-10-29" },
+      { kind: "moved", penId: "br", toPen: "b", count: 151, date: "2026-10-29" },
+      { kind: "death", penId: "b", count: 5, date: "2026-10-29" }
+    ],
+    feed: [{ kind: "buy", item: "growers", date: "2026-11-27", kg: 50, cost: 3400 }],
+    money: [], eggs: [], health: [{ status: "due", date: "2026-12-02", name: "Newcastle" }],
+    checklistDocs: { "2026-11-28": Object.fromEntries(C.checklistFor({}, "2026-11-28").map(i => [i.key, true])) }
+  };
+  const r = C.report(S, TODAY, () => "pen");
+  assert.equal(r.arrived, 259); assert.equal(r.sold, 58); assert.equal(r.died, 5); assert.equal(r.alive, 196);
+  assert.ok(Math.abs(r.mortality - 5 / 259 * 100) < 1e-9);
+  assert.equal(r.ageWeeks, 11);
+  assert.equal(r.daysToSale, 22);
+  assert.equal(r.money.all.in, 22900); assert.equal(r.money.all.out, 28750 + 3400);
+  assert.ok(Math.abs(r.money.perBirdSold - 22900 / 58) < 1e-9);
+  assert.equal(r.money.byCategory["Birds bought"], 28750);
+  assert.equal(r.money.byCategory["Bird sales"], undefined, "income isn't spending");
+  assert.equal(r.daysComplete, 1);
+  assert.equal(r.due.length, 1);
+  assert.equal(r.pens.length, 2, "archived brooder left out");
+  assert.equal(r.firstLay, "2027-01-25");
+});

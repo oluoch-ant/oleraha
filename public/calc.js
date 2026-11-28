@@ -21,8 +21,37 @@ export const DEFAULT_SETTINGS = {
   mixDays: 6,                // days one bag's mix (bagKg + maizeKg) lasts
   lowDays: 2,                // warn when this many days of feed are left
   saleDate: "",              // planned sale of the Pen A cocks
-  eggsOn: false              // switch on egg records when laying starts
+  eggsOn: false,             // switch on egg records when laying starts
+  checklist: null,           // daily checklist lines; null means DEFAULT_CHECKLIST
+  notes: ""                  // farm notes: routines and the reasons behind them
 };
+export const DEFAULT_CHECKLIST = [
+  "8am: growers mash mix in all pens",
+  "Fresh water in all pens",
+  "2pm: kales, about 5 to 8 kg",
+  "4pm: growers mash mix in all pens",
+  "Check for sick or weak birds; move any to the ICU",
+  "Mola Plus in the water (Mon, Wed, Fri)"
+];
+const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** One checklist line → {text, days}. Days come from a trailing "(Mon, Wed, Fri)"; null means every day. */
+export function parseChecklistLine(line) {
+  const m = String(line).trim().match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  if (!m) return { text: String(line).trim(), days: null };
+  const days = m[2].split(/[,\s/]+/).map(w => DAY_NAMES.indexOf(w.slice(0, 3).toLowerCase())).filter(d => d >= 0);
+  return days.length ? { text: m[1].trim(), days, label: m[2].trim() } : { text: String(line).trim(), days: null };
+}
+/** Stable key for a checklist item, so ticks survive small edits to the list order. */
+export function itemKey(text) { let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "i" + h.toString(36); }
+/** The checklist items that apply on a given date. */
+export function checklistFor(settings, dateIso) {
+  const s = withDefaults(settings);
+  const lines = Array.isArray(s.checklist) && s.checklist.length ? s.checklist : DEFAULT_CHECKLIST;
+  const dow = parse(dateIso).getDay();
+  const items = lines.map(parseChecklistLine).filter(i => i.text && (!i.days || i.days.includes(dow))).map(i => ({ key: itemKey(i.text), text: i.text, label: i.label }));
+  if (s.eggsOn) items.push({ key: "eggs", text: "Collect and record eggs" });
+  return items;
+}
 export const withDefaults = s => Object.assign({}, DEFAULT_SETTINGS, s || {});
 
 /* ---------- birds ---------- */
@@ -39,6 +68,8 @@ export function penCount(pen, flock) {
   return Math.max(0, n);
 }
 export const totalBirds = (pens, flock) => pens.reduce((a, p) => a + penCount(p, flock), 0);
+/** Pens still in use (the brooder is kept for history but archived). */
+export const activePens = pens => pens.filter(p => !p.archived);
 export function ageWeeks(pen, today) {
   if (!pen.hatchDate) return null;
   return Math.floor(daysBetween(pen.hatchDate, today) / 7);
@@ -113,7 +144,7 @@ export function totals(rows, filter) {
   return { in: i, out: o, net: i - o };
 }
 
-export const FEED_ITEMS = { growers: "Growers mash", maize: "Crushed maize", other: "Other feed" };
+export const FEED_ITEMS = { growers: "Growers mash", maize: "Crushed maize", chick: "Chick mash", greens: "Kales or other greens", other: "Other feed" };
 export function feedLabel(f) {
   const item = FEED_ITEMS[f.item] || "Feed";
   if (f.kind === "check") return `Stock check: ${f.kg} kg ${item.toLowerCase()} left`;
@@ -127,4 +158,52 @@ export function layingStats(eggs, hens, today) {
   const daysRecorded = new Set(week.map(e => e.date)).size;
   const rate = hens && daysRecorded ? collected / daysRecorded / hens * 100 : null;
   return { collected, daysRecorded, rate };
+}
+
+/* ---------- business health report ---------- */
+/**
+ * Everything the weekly summary needs, computed from the records.
+ * `S` holds pens, flock, feed, money, eggs, health, checklistDocs ({date: {key: bool}}) and settings.
+ */
+export function report(S, today, penName) {
+  const st = withDefaults(S.settings);
+  const pens = S.pens, flock = S.flock;
+  const sum = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+  const arrived = sum(pens, p => p.startCount) + sum(flock.filter(e => e.kind === "bought"), e => e.count);
+  const sold = sum(flock.filter(e => e.kind === "sold"), e => e.count);
+  const died = sum(flock.filter(e => e.kind === "death"), e => e.count);
+  const alive = totalBirds(pens, flock);
+  const weekFrom = weekStart(today), monthFrom = monthKey(today);
+  const inWeek = e => e.date >= weekFrom && e.date <= today;
+  const rows = moneyRows(S.money, S.feed, flock, penName);
+  const all = totals(rows), week = totals(rows, inWeek), month = totals(rows, r => monthKey(r.date) === monthFrom);
+  const byCategory = {};
+  for (const r of rows) if (r.dir === "out") byCategory[r.category] = (byCategory[r.category] || 0) + (Number(r.amount) || 0);
+  const salesRevenue = sum(flock.filter(e => e.kind === "sold"), e => e.amount);
+  const rates = feedRates(st);
+  const growers = stockLevel(S.feed, "growers", rates.growers, today);
+  const maize = stockLevel(S.feed, "maize", rates.maize, today);
+  const feedCostPerDay = st.bagPrice / rates.days;              // growers only; maize price isn't recorded
+  const hens = hensTotal(activePens(pens));
+  const ages = activePens(pens).map(p => ageWeeks(p, today)).filter(w => w != null);
+  const due = S.health.filter(h => h.status === "due").sort((a, b) => a.date < b.date ? -1 : 1);
+  const notesThisWeek = S.health.filter(h => h.status !== "due" && inWeek(h)).sort((a, b) => a.date < b.date ? -1 : 1);
+  const days = []; for (let i = 6; i >= 0; i--) days.push(addDays(today, -i));
+  const checklist = days.map(d => {
+    const items = checklistFor(st, d), done = (S.checklistDocs && S.checklistDocs[d]) || {};
+    const ticked = items.filter(i => done[i.key]).length;
+    return { date: d, ticked, total: items.length, complete: items.length > 0 && ticked === items.length };
+  });
+  return {
+    today, alive, arrived, sold, died, mortality: arrived ? died / arrived * 100 : 0,
+    diedThisWeek: sum(flock.filter(e => e.kind === "death" && inWeek(e)), e => e.count),
+    soldThisWeek: sum(flock.filter(e => e.kind === "sold" && inWeek(e)), e => e.count),
+    pens: activePens(pens).map(p => ({ name: p.name, count: penCount(p, flock), weeks: ageWeeks(p, today) })),
+    ageWeeks: ages.length ? Math.max(...ages) : null,
+    saleDate: st.saleDate, daysToSale: st.saleDate ? daysBetween(today, st.saleDate) : null,
+    money: { all, week, month, byCategory, salesRevenue, perBirdSold: sold ? salesRevenue / sold : null, costPerBird: alive ? all.out / alive : null },
+    feed: { growers, maize, rates, feedCostPerDay, feedCostPerBirdDay: alive ? feedCostPerDay / alive : null, lowDays: st.lowDays },
+    hens, eggsOn: st.eggsOn, laying: st.eggsOn ? layingStats(S.eggs, hens, today) : null, firstLay: firstLayDate(activePens(pens)),
+    due, notesThisWeek, checklist, daysComplete: checklist.filter(d => d.complete).length
+  };
 }

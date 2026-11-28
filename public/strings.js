@@ -71,10 +71,7 @@ export const T = {
 
   // checklist
   checklist: "Daily checklist",
-  chkFeed: "Feed all pens",
-  chkWater: "Fresh water in all pens",
-  chkCheck: "Check for sick or weak birds",
-  chkEggs: "Collect and record eggs",
+  checklistDoneFn: (n, total) => `${n} of ${total} done`,
 
   // birds
   pens: "Pens",
@@ -194,5 +191,62 @@ export const T = {
   account: "Account",
   install: "Add to home screen",
   installBody: "Open the browser menu and choose “Add to Home screen” or “Install app” so the farm book opens like any other app and works without signal.",
-  version: "Version"
+  version: "Version",
+
+  // checklist and notes (Setup)
+  checklistLabel: "Daily checklist, one job per line",
+  checklistHelp: "Add the days in brackets for jobs that aren't every day, e.g. “Mola Plus in the water (Mon, Wed, Fri)”.",
+  notesLabel: "Farm notes: routines and why",
+  farmNotes: "Farm notes",
+  archived: "No longer in use",
+  historyTitle: "Load the farm history",
+  historyBody: "Adds the records from 8 September 2026: the 259 day-old chicks, the sale of 58, the move out of the brooder, the 5 deaths, the ICU pen, the feed notes, the daily schedule and farm notes. Pens A and B are renamed. Run once.",
+  historyBtn: "Load history",
+  historyDone: "History loaded",
+
+  // business health report
+  report: {
+    title: "Business health",
+    weekOf: d => `Week to ${d}`,
+    sunday: "It's Sunday: here's the week's summary.",
+    share: "Share summary",
+    copied: "Summary copied. Paste it into WhatsApp or an email.",
+    flock: "Flock",
+    alive: "Birds alive",
+    arrived: "Arrived",
+    sold: "Sold",
+    died: "Died",
+    mortality: "Mortality",
+    thisWeek: "This week",
+    diedSoldFn: (d, s) => `${d} died, ${s} sold`,
+    age: "Age",
+    weeksFn: w => `${w} weeks`,
+    saleIn: "Cock sale in",
+    money: "Money",
+    inAll: "In, all time",
+    outAll: "Out, all time",
+    netAll: "Profit or loss",
+    inWeek: "In this week",
+    outWeek: "Out this week",
+    inMonth: "In this month",
+    outMonth: "Out this month",
+    costPerBird: "Cost per bird alive",
+    perBirdSold: "Average per bird sold",
+    byCategory: "Spending by category",
+    feed: "Feed",
+    growersLeftFn: (kg, days) => `${kg} kg growers, ${days} days`,
+    maizeLeftFn: (kg, days) => `${kg} kg maize, ${days} days`,
+    noMaize: "Maize stock not recorded",
+    feedCostFn: (day, bird) => `Growers cost about ${day} a day, ${bird} per bird (maize not costed)`,
+    care: "Care",
+    checklistFn: (n) => `Checklist fully done on ${n} of the last 7 days`,
+    due: "Coming up",
+    nothingDue: "Nothing scheduled",
+    notesWeek: "Notes this week",
+    noNotes: "No notes this week",
+    eggs: "Eggs",
+    layingFn: (eggs, rate) => `${eggs} eggs in 7 days, laying rate ${rate}`,
+    firstLayFn: d => `Not laying yet. Hens reach 20 weeks on ${d}.`,
+    gaps: "Not yet in the records: feed bought before 27 November, Mola Plus purchases, vaccines. Add them on the Feed and Money tabs and the figures will follow."
+  }
 };
