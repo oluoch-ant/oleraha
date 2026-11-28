@@ -4,12 +4,12 @@
 //   Project settings → General → Your apps → Web app → SDK setup and configuration.
 // These values are not secret; access is controlled by firestore.rules.
 export const firebaseConfig = {
-  apiKey: "",
+  apiKey: "AIzaSyA5YZgceAEYvyBaVYl8UM_Wlg-FY99la7U",
   authDomain: "oleraha-poultry.firebaseapp.com",
   projectId: "oleraha-poultry",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  storageBucket: "oleraha-poultry.firebasestorage.app",
+  messagingSenderId: "389836122576",
+  appId: "1:389836122576:web:98eab2a7c5b1ff75d771d5"
 };
 
 // All records sit under farms/{FARM_ID}. One farm for now.
