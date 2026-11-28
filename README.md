@@ -36,6 +36,18 @@ That uploads `public/` and the security rules. The app is then at `https://<proj
 
 Lucy then opens that address in Chrome on her phone, signs in with her Google account, and chooses **Add to Home screen** from the browser menu.
 
+## Automatic deploys
+
+Every push to `main` deploys by itself through GitHub Actions (`.github/workflows/deploy.yml`), once GitHub holds a key for the project. To create the key, once, on the laptop:
+
+```bash
+npx firebase init hosting:github
+```
+
+Answer: repository `oluoch-ant/oleraha`; no build script; deploy on merge: yes; branch `main`. That creates a service account in the Firebase project and stores its key in the repository as the secret `FIREBASE_SERVICE_ACCOUNT_OLERAHA_POULTRY`. It also writes two workflow files of its own (`firebase-hosting-merge.yml` and `firebase-hosting-pull-request.yml`); delete those, since `deploy.yml` covers hosting and the Firestore rules together. Then commit and push.
+
+The run shows under the repository's **Actions** tab. After a deploy that changes `seed.js`, open the app and press **Setup → Load history** if it's offered.
+
 ## Letting someone else in
 
 Only the Gmail addresses listed in `firestore.rules` can read or write. Add an address to the list there, then run:

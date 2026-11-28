@@ -1,0 +1,35 @@
+# Deploys the farm book to Firebase whenever main changes.
+# Needs one repository secret, FIREBASE_SERVICE_ACCOUNT_OLERAHA_POULTRY: a Google
+# service account key with rights to deploy Hosting and Firestore rules.
+# `npx firebase init hosting:github` on the laptop creates it (see README).
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Write the service account key
+        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_OLERAHA_POULTRY }}' > "$RUNNER_TEMP/sa.json"
+      - name: Deploy hosting and Firestore rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx firebase deploy --only hosting,firestore --project oleraha-poultry --non-interactive
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
