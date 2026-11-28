@@ -24,7 +24,8 @@ Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maiz
 - Don't add build tooling or a framework unless it clearly pays for itself.
 - The business health report (`report()` in calc.js) sits collapsed at the top of Money, open on Today on Sundays, and shares as text. Anthony reads it weekly. Money is framed as cash in minus cash out, "still to recover per bird alive" and "cost per bird raised" (÷ birds arrived), never as profit: the live flock isn't valued and the first lot's hen sale is a note, not income.
 - Reviewed 28 Nov 2026 by three cold reviewers (Lucy/usability, fact-check vs the diary, owner/engineer); their accepted fixes are in. Pen deletes are refused while a pen has birds or records; forms block double submits; the feed purchase form has no prefilled quantities on purpose.
-- Later, not now: Swahili and Maa, more than one farm (hence `farms/{farmId}`), GitHub Action deploys.
+- Deploys: every push to `main` deploys Hosting through `.github/workflows/deploy.yml` (key from `firebase init hosting:github`, Hosting only). Firestore rules are deployed from Anthony's laptop when the access list changes.
+- Later, not now: Swahili and Maa, more than one farm (hence `farms/{farmId}`).
 
 ## Local testing
 
