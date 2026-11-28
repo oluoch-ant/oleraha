@@ -1,10 +1,10 @@
 // Service worker: caches the app shell so the farm book opens with no signal.
 // Firestore handles its own offline data; this only covers the page files.
 // Bump VERSION whenever a file in SHELL changes.
-const VERSION = "2026-11-28.4";
+const VERSION = "2026-11-28.5";
 const CACHE = "oleraha-" + VERSION;
 const SHELL = [
-  "./", "index.html", "app.js", "calc.js", "strings.js", "seed.js", "firebase-config.js",
+  "./", "index.html", "app.js", "calc.js", "strings.js", "seed.js", "xlsx.js", "firebase-config.js",
   "vendor/firebase.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/icon-180.png"
 ];

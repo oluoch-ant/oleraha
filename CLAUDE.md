@@ -5,7 +5,7 @@ Farm records app for Oleraha, a small Improved Kienyeji poultry farm in Kenya. O
 ## Layout
 
 - `public/` is the whole app, served as-is by Firebase Hosting. No build step for app code.
-  - `app.js` screens, events, Firestore listeners and writes. `calc.js` pure calculations (tested). `strings.js` every piece of screen text (for translation later). `seed.js` starting records. `firebase-config.js` the console's config block. `sw.js` offline app shell.
+  - `app.js` screens, events, Firestore listeners and writes. `calc.js` pure calculations (tested). `strings.js` every piece of screen text (for translation later). `seed.js` starting records. `xlsx.js` a small .xlsx writer for the backup (zip of XML, no library). `firebase-config.js` the console's config block. `sw.js` offline app shell.
   - `vendor/firebase.js` is the Firebase SDK bundled by `npm run build` from `src/firebase-sdk.js`. It's committed on purpose so deploy needs no build. Rebuild only when changing the SDK version or the list of exports.
 - `firestore.rules` is the access list: Gmail addresses allowed in. One place, by design.
 - `tests/calc.test.mjs` runs with `npm test`. `tests/rules/` needs the Firestore emulator (`npm run test:rules`).

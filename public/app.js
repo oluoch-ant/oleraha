@@ -3,9 +3,10 @@ import * as fb from "./vendor/firebase.js";
 import * as C from "./calc.js";
 import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
+import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-28.4";
+const APP_VERSION = "2026-11-28.5";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -553,16 +554,27 @@ main.addEventListener("submit", e => {
 });
 
 function backup() {
-  const lines = [["Record", "Date", "Detail", "Count or kg", "Amount KES"]];
-  for (const p of S.pens) lines.push(["Pen", p.startDate, `${p.name} (${p.hens || 0} hens${p.hatchDate ? ", hatched " + p.hatchDate : ""}) ${p.note || ""}`, p.startCount, ""]);
-  for (const e of S.flock) lines.push(["Flock", e.date, `${e.kind} ${penName(e.penId)}${e.toPen ? " to " + penName(e.toPen) : ""} ${e.note || ""}`, e.count, e.amount || ""]);
-  for (const f of S.feed) lines.push(["Feed", f.date, C.feedLabel(f), f.kg, f.cost || ""]);
-  for (const m of S.money) lines.push(["Money " + m.dir, m.date, `${m.category} ${m.note || ""}`, "", m.amount]);
-  for (const g of S.eggs) lines.push(["Eggs", g.date, `broken ${g.broken || 0}`, g.collected, ""]);
-  for (const h of S.health) lines.push(["Health", h.date, `${h.kind}: ${h.name} (${h.status}) ${penName(h.penId)}`, "", ""]);
-  const csv = lines.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `oleraha-farm-book-${TODAY}.csv` });
+  const byDate = arr => arr.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  const n = x => x == null || x === "" ? "" : Number(x);
+  const kindName = { death: "Died", sold: "Sold", bought: "Bought or hatched", moved: "Moved" };
+  const sheets = [
+    { name: "Summary", rows: [[T.report.title + ", " + fmt(TODAY)], ...reportText().split("\n").slice(2).map(l => [l])] },
+    { name: "Birds", rows: [["Date", "What", "Pen", "To pen", "Count", "Amount KES", "Note"],
+      ...byDate(S.flock).map(e => [e.date, kindName[e.kind] || e.kind, penName(e.penId), e.kind === "moved" ? penName(e.toPen) : "", n(e.count), n(e.amount), e.note || ""])] },
+    { name: "Feed", rows: [["Date", "Bought or check", "Feed", "Bags", "Kg", "Cost KES", "Supplier", "Note"],
+      ...byDate(S.feed).map(f => [f.date, f.kind === "check" ? "Stock check" : "Bought", C.FEED_ITEMS[f.item] || f.item, n(f.bags), n(f.kg), n(f.cost), f.supplier || "", f.note || ""])] },
+    { name: "Money", rows: [["Date", "In or out", "Category", "Amount KES", "Note", "Recorded on"],
+      ...C.moneyRows(S.money, S.feed, S.flock, penName).map(r => [r.date, r.dir === "in" ? "In" : "Out", r.category, n(r.amount), r.note || "", { money: "Money tab", feed: "Feed tab", flock: "Birds tab" }[r.src]])] },
+    { name: "Care", rows: [["Date", "Kind", "Status", "Pen", "What"],
+      ...byDate(S.health).map(h => [h.date, h.kind, h.status === "due" ? "Due" : "Done", penName(h.penId), h.name])] },
+    { name: "Eggs", rows: [["Date", "Collected", "Broken"], ...byDate(S.eggs).map(g => [g.date, n(g.collected), n(g.broken)])] },
+    { name: "Pens", rows: [["Pen", "Birds now", "Start date", "Birds at start", "Hens", "Hatch date", "In use", "Note"],
+      ...S.pens.map(p => [p.name, C.penCount(p, S.flock), p.startDate || "", n(p.startCount), n(p.hens), p.hatchDate || "", p.archived ? "No" : "Yes", p.note || ""])] },
+    { name: "Checklist", rows: [["Date", "Done", "Of", "Ticked"],
+      ...Object.keys(S.checklistDocs).sort().reverse().map(d => { const items = C.checklistFor(settings(), d), done = S.checklistDocs[d]; const t = items.filter(i => done[i.key]); return [d, t.length, items.length, t.map(i => i.text).join("; ")]; })] }
+  ];
+  const url = URL.createObjectURL(makeXlsx(sheets));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `oleraha-farm-book-${TODAY}.xlsx` });
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
