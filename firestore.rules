@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Oleraha Poultry: who may read and write the farm records.
+//
+// ACCESS LIST. To let another person in, add their Gmail address to the list
+// below (lower case), then run:  firebase deploy --only firestore:rules
+// Everyone else, signed in or not, is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function allowedEmails() {
+      return [
+        'luciarapendaoluoch@gmail.com',   // Lucy, runs the farm
+        'oluoch@gmail.com'                // Anthony, owner
+      ];
+    }
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in allowedEmails();
+    }
+
+    // All records live under farms/{farmId}/... so a second farm can be added
+    // later with its own access list.
+    match /farms/{farmId} {
+      allow read, write: if isMember();
+      match /{document=**} {
+        allow read, write: if isMember();
+      }
+    }
+  }
+}
