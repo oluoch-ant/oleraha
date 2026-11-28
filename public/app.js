@@ -5,7 +5,8 @@ import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-28.3";
+const APP_VERSION = "2026-11-28.4";
+window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
 /* ---------- helpers ---------- */
@@ -21,7 +22,8 @@ document.getElementById("today").textContent = T.appSub + " · " + C.parse(TODAY
 const COLS = ["pens", "flock", "feed", "money", "eggs", "health"];
 const S = { user: null, farm: undefined, pens: [], flock: [], feed: [], money: [], eggs: [], health: [], checklist: {}, checklistDocs: {}, ready: false, denied: false, pending: {}, fromCache: false };
 const settings = () => C.withDefaults(S.farm && S.farm.settings);
-const penName = id => (S.pens.find(p => p.id === id) || {}).name || "pen";
+const penName = id => id === "all" ? T.allPens : (S.pens.find(p => p.id === id) || {}).name || "pen";
+const biggestPen = () => pensInUse().slice().sort((a, b) => C.penCount(b, S.flock) - C.penCount(a, S.flock))[0];
 const pensInUse = () => C.activePens(S.pens);
 const isSunday = () => C.parse(TODAY).getDay() === 0;
 let editingPen = null;
@@ -207,6 +209,7 @@ function home() {
     <div class="row"><h2>${T.today}</h2><span class="muted">${T.birdsFn(birds)}</span></div>
     ${alerts.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join("")}
   </section>
+  ${checklistPanel()}
   <section class="panel">
     <div class="row"><h3>${T.feedLeft}</h3><span class="muted num">${T.kgGrowersFn(growers.kg.toFixed(0))}${maize.any ? " · " + T.kgMaizeFn(maize.kg.toFixed(0)) : ""}</span></div>
     ${bar(growers, st.mixDays, gs === "low" || gs === "out" ? "low" : "")}
@@ -226,7 +229,6 @@ function home() {
       <div class="stat"><span class="v">${KES(w.net)}</span><span class="l">${T.weekBalance}</span></div>
     </div>
   </section>
-  ${checklistPanel()}
   ${isSunday() ? reportPanel(true) : ""}`;
 }
 
@@ -239,7 +241,7 @@ function checklistPanel() {
   </section>`;
 }
 
-const penOptions = () => pensInUse().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+const penOptions = (sel, extra = "") => extra + pensInUse().map(p => `<option value="${esc(p.id)}" ${sel && p.id === sel.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
 const dateInput = (id, name, { future = false } = {}) => `<input type="date" id="${id}" name="${name}" value="${TODAY}" min="${esc(settings().startDate)}" ${future ? "" : `max="${TODAY}"`} required>`;
 
 function birds() {
@@ -253,7 +255,7 @@ function birds() {
   <section class="panel"><h3>${T.recordChange}</h3>
     <form data-form="flock">
       <label>${T.date}${dateInput("fl-date", "date")}</label>
-      <label>${T.pen}<select id="fl-pen" name="penId">${penOptions()}</select></label>
+      <label class="full">${T.pen}<select id="fl-pen" name="penId">${penOptions(biggestPen())}</select></label>
       <label>${T.whatHappened}<select id="fl-kind" name="kind"><option value="death">${T.kindDeath}</option><option value="sold">${T.kindSold}</option><option value="bought">${T.kindBought}</option><option value="moved">${T.kindMoved}</option></select></label>
       <label>${T.howMany}<input type="number" id="fl-count" name="count" min="1" inputmode="numeric" required></label>
       <label>${T.movedTo}<select id="fl-to" name="toPen"><option value="">${T.notMoving}</option>${penOptions()}</select></label>
@@ -300,8 +302,8 @@ function feed() {
     <form data-form="feedbuy">
       <label>${T.date}${dateInput("fb-date", "date")}</label>
       <label>${T.feedType}<select id="fb-item" name="item">${Object.entries(C.FEED_ITEMS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
-      <label>${T.bags}<input type="number" id="fb-bags" name="bags" min="0" step="0.5" value="1" inputmode="decimal"></label>
-      <label>${T.totalKg}<input type="number" id="fb-kg" name="kg" min="0" step="0.5" value="${st.bagKg}" inputmode="decimal" required></label>
+      <label>${T.bags}<input type="number" id="fb-bags" name="bags" min="0" step="0.5" inputmode="decimal" required></label>
+      <label>${T.totalKg}<input type="number" id="fb-kg" name="kg" min="0" step="0.5" inputmode="decimal" required></label>
       <label>${T.totalCost}<input type="number" id="fb-cost" name="cost" min="0" value="${st.bagPrice}" inputmode="numeric"></label>
       <label>${T.supplier}<input id="fb-sup" name="supplier"></label>
       <button class="btn full">${T.savePurchase}</button>
@@ -322,7 +324,7 @@ function feed() {
 function money() {
   const rows = C.moneyRows(S.money, S.feed, S.flock, penName);
   const m = C.totals(rows, r => C.monthKey(r.date) === C.monthKey(TODAY)), all = C.totals(rows);
-  const birds = C.totalBirds(S.pens, S.flock);
+  const rep = reportData();
   const opt = c => `<option>${esc(c)}</option>`;
   return `
   ${reportPanel(false)}
@@ -331,7 +333,8 @@ function money() {
       <div class="stat"><span class="v" style="color:var(--green)">${KES(m.in)}</span><span class="l">${T.inMonth}</span></div>
       <div class="stat"><span class="v" style="color:var(--red)">${KES(m.out)}</span><span class="l">${T.outMonth}</span></div>
       <div class="stat"><span class="v">${KES(all.net)}</span><span class="l">${T.profit}</span></div>
-      <div class="stat"><span class="v">${birds ? KES(all.out / birds) : "—"}</span><span class="l">${T.costPerBird}</span></div>
+      <div class="stat"><span class="v">${rep.money.toRecoverPerBird == null ? "—" : KES(rep.money.toRecoverPerBird)}</span><span class="l">${T.toRecover}</span></div>
+      <div class="stat"><span class="v">${rep.money.costPerBirdRaised == null ? "—" : KES(rep.money.costPerBirdRaised)}</span><span class="l">${T.costPerBird}</span></div>
     </div>
   </section>
   <section class="panel"><h3>${T.addMoney}</h3>
@@ -347,7 +350,7 @@ function money() {
     <p class="muted">${T.autoNote}</p>
   </section>
   <section class="panel"><h3>${T.allEntries}</h3>
-    <div class="list">${rows.length ? rows.slice(0, 200).map(r => `<div class="item"><div class="t"><b>${esc(r.category)}</b><span>${fmt(r.date)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="amt ${r.dir}">${r.dir === "in" ? "+" : "−"}${KES(r.amount)}</span>${r.src === "money" ? delBtn("money", r.id) : ""}</div>`).join("") : `<p class="empty">${T.noEntries}</p>`}</div>
+    <div class="list">${rows.length ? rows.slice(0, 200).map(r => `<div class="item"><div class="t"><b>${esc(r.category)}</b><span>${fmt(r.date)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="amt ${r.dir}">${r.dir === "in" ? "+" : "−"}${KES(r.amount)}</span>${r.src === "money" ? delBtn("money", r.id, r.category + " " + KES(r.amount)) : ""}</div>`).join("") : `<p class="empty">${T.noEntries}</p>`}</div>
   </section>`;
 }
 
@@ -361,15 +364,15 @@ function care() {
   <section class="panel"><h2>${T.health}</h2>
     <form data-form="health">
       <label>${T.date}${dateInput("he-date", "date", { future: true })}</label>
-      <label>${T.pen}<select id="he-pen" name="penId">${penOptions()}</select></label>
+      <label>${T.pen}<select id="he-pen" name="penId">${penOptions(biggestPen(), `<option value="all">${T.allPens}</option>`)}</select></label>
       <label>${T.kind}<select id="he-kind" name="kind">${T.kinds.map(k => `<option>${k}</option>`).join("")}</select></label>
-      <label>${T.status}<select id="he-status" name="status"><option value="due">${T.statusDue}</option><option value="done">${T.statusDone}</option></select></label>
+      <label>${T.status}<select id="he-status" name="status"><option value="done">${T.statusDone}</option><option value="due">${T.statusDue}</option></select></label>
       <label class="full">${T.what}<input id="he-name" name="name" required></label>
       <button class="btn full">${T.save}</button>
     </form>
   </section>
   <section class="panel"><h3>${T.comingUp}</h3>
-    <div class="list">${due.length ? due.map(h => `<div class="item"><div class="t"><b>${esc(h.kind)}: ${esc(h.name)}</b><span>${esc(penName(h.penId))} · ${fmt(h.date)}${C.daysBetween(TODAY, h.date) < 0 ? " · " + T.overdue : ""}</span></div><button class="btn small ghost" data-done="${esc(h.id)}">${T.markDone}</button>${delBtn("health", h.id)}</div>`).join("") : `<p class="empty">${T.nothingScheduled}</p>`}</div>
+    <div class="list">${due.length ? due.map(h => `<div class="item"><div class="t"><b>${esc(h.kind)}: ${esc(h.name)}</b><span>${esc(penName(h.penId))} · ${fmt(h.date)}${C.daysBetween(TODAY, h.date) < 0 ? " · " + T.overdue : ""}</span></div><button class="btn small ghost" data-done="${esc(h.id)}">${T.markDone}</button>${delBtn("health", h.id, h.name)}</div>`).join("") : `<p class="empty">${T.nothingScheduled}</p>`}</div>
   </section>
   <section class="panel"><h3>${T.done}</h3>${listOf(done, "health", h => ({ t: `${h.kind}: ${h.name}`, s: `${penName(h.penId)} · ${fmt(h.date)}` }))}</section>`;
 }
@@ -395,7 +398,7 @@ function setup() {
     </form>
   </section>
   <section class="panel"><h3>${T.pens}</h3>
-    <div class="list">${S.pens.map(p => `<div class="item"><div class="t"><b>${esc(p.name)}</b><span>${p.archived ? T.archived + " · " : ""}${T.penStartedFn(p.startCount, fmt(p.startDate))}${p.hens ? " · " + T.hensFn(p.hens) : ""}${p.hatchDate ? " · " + T.hatchedFn(fmt(p.hatchDate)) : ""}</span></div><button class="btn small ghost" data-edit="${esc(p.id)}">${T.edit}</button>${delBtn("pens", p.id)}</div>`).join("") || `<p class="empty">${T.noPens}</p>`}</div>
+    <div class="list">${S.pens.map(p => `<div class="item"><div class="t"><b>${esc(p.name)}</b><span>${p.archived ? T.archived + " · " : ""}${T.penStartedFn(p.startCount, fmt(p.startDate))}${p.hens ? " · " + T.hensFn(p.hens) : ""}${p.hatchDate ? " · " + T.hatchedFn(fmt(p.hatchDate)) : ""}</span></div><button class="btn small ghost" data-edit="${esc(p.id)}">${T.edit}</button>${delBtn("pens", p.id, p.name)}</div>`).join("") || `<p class="empty">${T.noPens}</p>`}</div>
     <form data-form="pen" data-id="${ep ? esc(ep.id) : ""}">
       <label>${T.penName}<input id="pe-name" name="name" value="${v("name")}" required></label>
       <label>${T.birdsAtStart}<input type="number" id="pe-count" name="startCount" min="0" inputmode="numeric" value="${v("startCount")}" required></label>
@@ -418,11 +421,11 @@ function setup() {
   </section>`;
 }
 
-const delBtn = (c, id) => `<button class="del" data-del="${c}" data-id="${esc(id)}">${T.delete}</button>`;
+const delBtn = (c, id, title = "") => `<button class="del" data-del="${c}" data-id="${esc(id)}" data-title="${esc(String(title).slice(0, 40))}">${T.delete}</button>`;
 function listOf(arr, c, f) {
   const rows = arr.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   if (!rows.length) return `<p class="empty">${T.nothingRecorded}</p>`;
-  return `<div class="list">${rows.slice(0, 100).map(x => { const r = f(x); return `<div class="item"><div class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div>${r.a ? `<span class="amt">${esc(r.a)}</span>` : ""}${delBtn(c, x.id)}</div>`; }).join("")}</div>`;
+  return `<div class="list">${rows.slice(0, 100).map(x => { const r = f(x); return `<div class="item"><div class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div>${r.a ? `<span class="amt">${esc(r.a)}</span>` : ""}${delBtn(c, x.id, r.t)}</div>`; }).join("")}</div>`;
 }
 
 /* ---------- business health ---------- */
@@ -430,24 +433,24 @@ const reportData = () => C.report({ ...S, settings: settings() }, TODAY, penName
 function reportPanel(sunday) {
   const r = reportData(), R = T.report, cats = Object.entries(r.money.byCategory).sort((a, b) => b[1] - a[1]);
   const stat = (v, l) => `<div class="stat"><span class="v" style="font-size:1.2rem">${v}</span><span class="l">${l}</span></div>`;
-  return `<section class="panel">
-    <div class="row"><h2>${R.title}</h2><span class="muted">${R.weekOf(fmt(TODAY))}</span></div>
+  return `<details class="panel" ${sunday ? "open" : ""}>
+    <summary><div class="row"><h2>${R.title}</h2><span class="muted">${R.weekOf(fmt(TODAY))}</span></div></summary>
     ${sunday ? `<div class="alert ok">${R.sunday}</div>` : ""}
     <h3>${R.flock}</h3>
     <div class="grid">${stat(r.alive, R.alive)}${stat(`${r.died} <small class="muted">(${r.mortality.toFixed(1)}%)</small>`, R.died + " · " + R.mortality)}${stat(r.sold, R.sold)}${stat(r.ageWeeks == null ? "—" : R.weeksFn(r.ageWeeks), R.age)}</div>
     <p class="muted" style="margin:0">${R.thisWeek}: ${R.diedSoldFn(r.diedThisWeek, r.soldThisWeek)}. ${r.pens.map(p => `${esc(p.name)} ${p.count}`).join(" · ")}.${r.daysToSale != null ? ` ${R.saleIn} ${r.daysToSale} ${T.daysFn(r.daysToSale).replace(/^\d+ /, "")} (${fmt(r.saleDate)}).` : ""}</p>
     <h3>${R.money}</h3>
-    <div class="grid">${stat(KES(r.money.all.in), R.inAll)}${stat(KES(r.money.all.out), R.outAll)}${stat(KES(r.money.all.net), R.netAll)}${stat(r.money.costPerBird == null ? "—" : KES(r.money.costPerBird), R.costPerBird)}
+    <div class="grid">${stat(KES(r.money.all.in), R.inAll)}${stat(KES(r.money.all.out), R.outAll)}${stat(KES(r.money.all.net), R.netAll)}${stat(r.money.toRecoverPerBird == null ? "—" : KES(r.money.toRecoverPerBird), R.toRecover)}${stat(r.money.costPerBirdRaised == null ? "—" : KES(r.money.costPerBirdRaised), R.costPerBird)}
       ${stat(KES(r.money.week.in), R.inWeek)}${stat(KES(r.money.week.out), R.outWeek)}${stat(KES(r.money.month.in), R.inMonth)}${stat(KES(r.money.month.out), R.outMonth)}</div>
     <p class="muted" style="margin:0">${r.money.perBirdSold != null ? `${R.perBirdSold}: ${KES(r.money.perBirdSold)}. ` : ""}${R.byCategory}: ${cats.length ? cats.map(([c, v]) => `${esc(c)} ${KES(v)}`).join(" · ") : "—"}.</p>
     <h3>${R.feed}</h3>
     <p class="muted" style="margin:0">${R.growersLeftFn(r.feed.growers.kg.toFixed(0), n1(r.feed.growers.days))}. ${r.feed.maize.any ? R.maizeLeftFn(r.feed.maize.kg.toFixed(0), n1(r.feed.maize.days)) : R.noMaize}. ${R.feedCostFn(KES(r.feed.feedCostPerDay), r.feed.feedCostPerBirdDay == null ? "—" : KES2(r.feed.feedCostPerBirdDay))}.</p>
     <h3>${R.care}</h3>
-    <p class="muted" style="margin:0">${R.checklistFn(r.daysComplete)}. ${R.due}: ${r.due.length ? r.due.map(h => `${esc(h.name)} (${fmt(h.date)})`).join(", ") : R.nothingDue}. ${R.notesWeek}: ${r.notesThisWeek.length ? r.notesThisWeek.map(h => `${fmt(h.date)} ${esc(h.name)}`).join("; ") : R.noNotes}.</p>
+    <p class="muted" style="margin:0">${R.checklistFn(r.daysComplete, r.daysRecorded)}. ${R.due}: ${r.due.length ? r.due.map(h => `${esc(h.name)} (${fmt(h.date)})`).join(", ") : R.nothingDue}. ${R.notesWeek}: ${r.notesThisWeek.length ? r.notesThisWeek.map(h => `${fmt(h.date)} ${esc(h.name)}`).join("; ") : R.noNotes}.</p>
     ${r.eggsOn ? `<h3>${R.eggs}</h3><p class="muted" style="margin:0">${R.layingFn(r.laying.collected, r.laying.rate == null ? "—" : r.laying.rate.toFixed(0) + "%")}</p>` : (r.firstLay ? `<p class="muted" style="margin:0">${R.firstLayFn(fmt(r.firstLay))}</p>` : "")}
     <p class="status" style="text-align:left">${R.gaps}</p>
     <div class="row"><button class="btn ghost" id="share">${R.share}</button></div>
-  </section>`;
+  </details>`;
 }
 function reportText() {
   const r = reportData(), R = T.report, L = [];
@@ -457,11 +460,12 @@ function reportText() {
   if (r.daysToSale != null) L.push(`${R.saleIn} ${r.daysToSale} days (${fmt(r.saleDate)}).`);
   L.push("", `${R.money}: ${R.inAll.toLowerCase()} ${KES(r.money.all.in)}, ${R.outAll.toLowerCase()} ${KES(r.money.all.out)}, ${R.netAll.toLowerCase()} ${KES(r.money.all.net)}.`);
   L.push(`${R.thisWeek}: in ${KES(r.money.week.in)}, out ${KES(r.money.week.out)}. This month: in ${KES(r.money.month.in)}, out ${KES(r.money.month.out)}.`);
-  if (r.money.costPerBird != null) L.push(`${R.costPerBird}: ${KES(r.money.costPerBird)}.` + (r.money.perBirdSold != null ? ` ${R.perBirdSold}: ${KES(r.money.perBirdSold)}.` : ""));
+  if (r.money.toRecoverPerBird != null) L.push(`${R.toRecover}: ${KES(r.money.toRecoverPerBird)} (${KES(r.money.toRecover)} in all).`);
+  if (r.money.costPerBirdRaised != null) L.push(`${R.costPerBird}: ${KES(r.money.costPerBirdRaised)}.` + (r.money.perBirdSold != null ? ` ${R.perBirdSold}: ${KES(r.money.perBirdSold)}.` : ""));
   const cats = Object.entries(r.money.byCategory).sort((a, b) => b[1] - a[1]);
   if (cats.length) L.push(`${R.byCategory}: ${cats.map(([c, v]) => `${c} ${KES(v)}`).join(", ")}.`);
   L.push("", `${R.feed}: ${R.growersLeftFn(r.feed.growers.kg.toFixed(0), n1(r.feed.growers.days))}. ${r.feed.maize.any ? R.maizeLeftFn(r.feed.maize.kg.toFixed(0), n1(r.feed.maize.days)) : R.noMaize}. ${R.feedCostFn(KES(r.feed.feedCostPerDay), r.feed.feedCostPerBirdDay == null ? "—" : KES2(r.feed.feedCostPerBirdDay))}.`);
-  L.push("", `${R.care}: ${R.checklistFn(r.daysComplete)}. ${R.due}: ${r.due.length ? r.due.map(h => `${h.name} (${fmt(h.date)})`).join(", ") : R.nothingDue}.`);
+  L.push("", `${R.care}: ${R.checklistFn(r.daysComplete, r.daysRecorded)}. ${R.due}: ${r.due.length ? r.due.map(h => `${h.name} (${fmt(h.date)})`).join(", ") : R.nothingDue}.`);
   L.push(`${R.notesWeek}: ${r.notesThisWeek.length ? r.notesThisWeek.map(h => `${fmt(h.date)} ${h.name}`).join("; ") : R.noNotes}.`);
   if (r.eggsOn) L.push("", `${R.eggs}: ${R.layingFn(r.laying.collected, r.laying.rate == null ? "—" : r.laying.rate.toFixed(0) + "%")}.`);
   else if (r.firstLay) L.push("", R.firstLayFn(fmt(r.firstLay)));
@@ -483,14 +487,19 @@ main.addEventListener("click", async e => {
   if (t.id === "signout") return fb.signOut(auth);
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
-  if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
+  if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "share") return shareReport();
   const go = t.closest("[data-go]"); if (go) return goTab(go.dataset.go);
   const ed = t.closest("[data-edit]"); if (ed) { editingPen = ed.dataset.edit; render(); document.getElementById("pe-name").focus(); return; }
   if (t.closest("[data-cancel-edit]")) { editingPen = null; render(); return; }
   const d = t.closest("[data-del]");
   if (d) {
-    if (!d.classList.contains("armed")) { d.classList.add("armed"); d.textContent = T.confirmDelete; setTimeout(() => { if (d.isConnected) { d.classList.remove("armed"); d.textContent = T.delete; } }, 3000); return; }
+    if (d.dataset.del === "pens") {
+      const pen = S.pens.find(p => p.id === d.dataset.id);
+      const used = pen && (C.penCount(pen, S.flock) > 0 || S.flock.some(e => e.penId === pen.id || e.toPen === pen.id) || S.health.some(h => h.penId === pen.id));
+      if (used) return flash(T.errPenInUse, true);
+    }
+    if (!d.classList.contains("armed")) { d.classList.add("armed"); d.textContent = T.confirmDeleteFn(d.dataset.title || ""); setTimeout(() => { if (d.isConnected) { d.classList.remove("armed"); d.textContent = T.delete; } }, 4000); return; }
     if (d.dataset.del === "pens" && editingPen === d.dataset.id) editingPen = null;
     return del(d.dataset.del, d.dataset.id);
   }
@@ -499,12 +508,20 @@ main.addEventListener("click", async e => {
 });
 main.addEventListener("change", e => {
   const c = e.target.closest("[data-chk]"); if (!c) return;
-  const cur = { ...(S.checklist[TODAY] || {}) }; cur[c.dataset.chk] = c.checked;
-  fb.setDoc(fb.doc(farmRef, "checklist", TODAY), cur).catch(showErr);
+  fb.setDoc(fb.doc(farmRef, "checklist", TODAY), { [c.dataset.chk]: c.checked }, { merge: true }).catch(showErr);
+});
+main.addEventListener("change", e => {
+  // A health record dated today or earlier is something done; a future date is something due.
+  if (e.target.id === "he-date") { const st = document.getElementById("he-status"); if (st) st.value = e.target.value > TODAY ? "due" : "done"; }
+});
+main.addEventListener("input", e => {
+  // Fill total kg from the number of growers bags.
+  if (e.target.id === "fb-bags") { const kg = document.getElementById("fb-kg"), item = document.getElementById("fb-item"); if (kg && item && item.value === "growers") kg.value = e.target.value ? String(Number(e.target.value) * settings().bagKg) : ""; }
 });
 main.addEventListener("submit", e => {
   e.preventDefault();
   const form = e.target, k = form.dataset.form;
+  if (form.dataset.busy) return; form.dataset.busy = "1"; setTimeout(() => { delete form.dataset.busy; }, 1500);
   const fd = Object.fromEntries(new FormData(form));
   const num = x => x === "" || x == null ? null : Number(x);
   if (k === "flock") {

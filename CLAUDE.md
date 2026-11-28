@@ -12,7 +12,7 @@ Farm records app for Oleraha, a small Improved Kienyeji poultry farm in Kenya. O
 
 ## Data (all under `farms/oleraha`)
 
-Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maizeKg, mixDays, lowDays, saleDate, eggsOn, checklist (lines; a trailing "(Mon, Wed, Fri)" limits the days), notes}. Subcollections: `pens` (`archived: true` keeps a pen for history only, e.g. the brooder), `flock`, `feed`, `money`, `eggs`, `health`, `checklist` (one doc per date, keys from `itemKey(text)`). `seed.js` holds the farm's history from Lucy's written diary (259 chicks on 8 Sep 2026, vaccinations, every feed bag, expenses, sale of 58, dated deaths, brooder, ICU) with fixed ids, plus a REMOVED list of ids an older version wrote; `applyHistory` is offered on Setup while `historyVersion` is behind `HISTORY_VERSION`, so bump both to ship another batch of history. Field names are in the handoff's data model; `mixDays` replaced `daysPerBag` and `maizeKg` replaced `mixKg` once it was settled that the whole bag goes into an 80 kg mix that lasts 6 days.
+Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maizeKg, mixDays, lowDays, saleDate, eggsOn, checklist (lines; a trailing "(Mon, Wed, Fri)" limits the days), notes}. Subcollections: `pens` (`archived: true` keeps a pen for history only, e.g. the brooder), `flock`, `feed`, `money`, `eggs`, `health`, `checklist` (one doc per date, keys from `itemKey(text)`). `seed.js` holds the farm's history from Lucy's written diary (259 chicks on 8 Sep 2026, vaccinations, every feed bag, expenses, sale of 58, dated deaths, brooder, ICU) with fixed ids. Each record carries `since` (the version that added it; default 2); REMOVED and PATCHES are keyed by version. `applyHistory(fromVersion)` writes only what a farm at that version lacks and touches settings only on first load, so Lucy's edits survive. Setup offers it while `historyVersion` is behind `HISTORY_VERSION`; to ship more history, bump the version and add records with `since`, patches or removals under it. Field names are in the handoff's data model; `mixDays` replaced `daysPerBag` and `maizeKg` replaced `mixKg` once it was settled that the whole bag goes into an 80 kg mix that lasts 6 days.
 
 ## Rules of thumb
 
@@ -22,7 +22,8 @@ Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maiz
 - `render()` replaces `#main` on every snapshot; `captureForms`/`restoreForms` keep what Lucy is typing. Give every input an `id`.
 - After any change in `public/`, bump `VERSION` in `sw.js` and `APP_VERSION` in `app.js`.
 - Don't add build tooling or a framework unless it clearly pays for itself.
-- The business health report (`report()` in calc.js) sits at the top of Money, on Today on Sundays, and shares as text. Anthony reads it weekly.
+- The business health report (`report()` in calc.js) sits collapsed at the top of Money, open on Today on Sundays, and shares as text. Anthony reads it weekly. Money is framed as cash in minus cash out, "still to recover per bird alive" and "cost per bird raised" (÷ birds arrived), never as profit: the live flock isn't valued and the first lot's hen sale is a note, not income.
+- Reviewed 28 Nov 2026 by three cold reviewers (Lucy/usability, fact-check vs the diary, owner/engineer); their accepted fixes are in. Pen deletes are refused while a pen has birds or records; forms block double submits; the feed purchase form has no prefilled quantities on purpose.
 - Later, not now: Swahili and Maa, more than one farm (hence `farms/{farmId}`), GitHub Action deploys.
 
 ## Local testing

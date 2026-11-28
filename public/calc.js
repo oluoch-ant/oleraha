@@ -99,7 +99,7 @@ export function feedRates(settings) {
 export function stockLevel(feed, item, ratePerDay, today) {
   const ev = feed
     .filter(f => f.item === item && (f.kind === "buy" || f.kind === "check") && f.date && f.date <= today)
-    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === "check" ? 1 : -1));
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === "check" ? -1 : 1));   // a check counts before that day's purchases
   let kg = 0, last = null;
   for (const f of ev) {
     if (last) kg = Math.max(0, kg - ratePerDay * daysBetween(last, f.date));
@@ -190,8 +190,8 @@ export function report(S, today, penName) {
   const due = S.health.filter(h => h.status === "due").sort((a, b) => a.date < b.date ? -1 : 1);
   const notesThisWeek = S.health.filter(h => h.status !== "due" && inWeek(h)).sort((a, b) => a.date < b.date ? -1 : 1);
   const days = []; for (let i = 6; i >= 0; i--) days.push(addDays(today, -i));
-  const checklist = days.map(d => {
-    const items = checklistFor(st, d), done = (S.checklistDocs && S.checklistDocs[d]) || {};
+  const checklist = days.filter(d => S.checklistDocs && S.checklistDocs[d]).map(d => {
+    const items = checklistFor(st, d), done = S.checklistDocs[d];
     const ticked = items.filter(i => done[i.key]).length;
     return { date: d, ticked, total: items.length, complete: items.length > 0 && ticked === items.length };
   });
@@ -202,9 +202,11 @@ export function report(S, today, penName) {
     pens: activePens(pens).map(p => ({ name: p.name, count: penCount(p, flock), weeks: ageWeeks(p, today) })),
     ageWeeks: ages.length ? Math.max(...ages) : null,
     saleDate: st.saleDate, daysToSale: st.saleDate ? daysBetween(today, st.saleDate) : null,
-    money: { all, week, month, byCategory, salesRevenue, perBirdSold: sold ? salesRevenue / sold : null, costPerBird: alive ? all.out / alive : null },
+    money: { all, week, month, byCategory, salesRevenue, perBirdSold: sold ? salesRevenue / sold : null,
+      costPerBirdRaised: arrived ? all.out / arrived : null,            // what each bird that arrived has cost so far
+      toRecover: Math.max(0, -all.net), toRecoverPerBird: alive && all.net < 0 ? -all.net / alive : null },
     feed: { growers, maize, rates, feedCostPerDay, feedCostPerBirdDay: alive ? feedCostPerDay / alive : null, lowDays: st.lowDays },
     hens, eggsOn: st.eggsOn, laying: st.eggsOn ? layingStats(S.eggs, hens, today) : null, firstLay: firstLayDate(activePens(pens)),
-    due, notesThisWeek, checklist, daysComplete: checklist.filter(d => d.complete).length
+    due, notesThisWeek, checklist, daysRecorded: checklist.length, daysComplete: checklist.filter(d => d.complete).length
   };
 }

@@ -1,7 +1,7 @@
 // Service worker: caches the app shell so the farm book opens with no signal.
 // Firestore handles its own offline data; this only covers the page files.
 // Bump VERSION whenever a file in SHELL changes.
-const VERSION = "2026-11-28.3";
+const VERSION = "2026-11-28.4";
 const CACHE = "oleraha-" + VERSION;
 const SHELL = [
   "./", "index.html", "app.js", "calc.js", "strings.js", "seed.js", "firebase-config.js",
@@ -10,7 +10,8 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser HTTP cache so a new version never installs stale files.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

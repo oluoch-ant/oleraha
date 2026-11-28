@@ -51,6 +51,8 @@ test("stock level: purchases add, checks reset, daily use subtracts, never negat
 
   const withCheck = [...feed, { kind: "check", item: "growers", date: TODAY, kg: 30 }];
   assert.equal(C.stockLevel(withCheck, "growers", rate, TODAY).kg, 30, "a stock check resets the level");
+  const checkThenBuy = [{ kind: "check", item: "growers", date: TODAY, kg: 20 }, { kind: "buy", item: "growers", date: TODAY, kg: 50 }];
+  assert.equal(C.stockLevel(checkThenBuy, "growers", rate, TODAY).kg, 70, "a check on the same day counts before the purchase");
 
   const old = [{ kind: "buy", item: "growers", date: "2026-11-01", kg: 50 }];
   assert.equal(C.stockLevel(old, "growers", rate, TODAY).kg, 0, "runs down to zero, not below");
@@ -129,7 +131,9 @@ test("report: flock totals, mortality, money and checklist days", () => {
   assert.ok(Math.abs(r.money.perBirdSold - 22900 / 58) < 1e-9);
   assert.equal(r.money.byCategory["Birds bought"], 28750);
   assert.equal(r.money.byCategory["Bird sales"], undefined, "income isn't spending");
-  assert.equal(r.daysComplete, 1);
+  assert.equal(r.daysComplete, 1); assert.equal(r.daysRecorded, 1, "only days with a checklist record count");
+  assert.ok(Math.abs(r.money.costPerBirdRaised - (28750 + 3400) / 259) < 1e-9);
+  assert.ok(Math.abs(r.money.toRecoverPerBird - (28750 + 3400 - 22900) / 196) < 1e-9);
   assert.equal(r.due.length, 1);
   assert.equal(r.pens.length, 2, "archived brooder left out");
   assert.equal(r.firstLay, "2027-01-25");

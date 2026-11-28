@@ -95,6 +95,11 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 .status.bad{color:var(--red)} .status.good{color:var(--green)}
 .empty{color:var(--muted);font-size:.9rem;padding:6px 0;margin:0}
 .center{text-align:center;align-items:center;padding:32px 16px;gap:16px}
+details.panel summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.panel summary::-webkit-details-marker{display:none}
+details.panel summary::before{content:"";width:0;height:0;border:6px solid transparent;border-left:8px solid var(--muted);flex:none;transition:transform .15s}
+details.panel[open] summary::before{transform:rotate(90deg)}
+details.panel summary .row{flex:1}
 .center svg.logo{width:72px;height:72px}
 .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.9rem;z-index:20;display:flex;gap:12px;align-items:center;max-width:92vw}
 .toast button{background:none;border:0;color:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
@@ -116,5 +121,6 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);b
 </div>
 </div>
 <script type="module" src="app.js"></script>
+<script>setTimeout(function(){ if(!window.__booted){ var m=document.getElementById("boot-msg"); if(m) m.textContent="This phone's browser is too old for the farm book. Update Chrome from the Play Store and open it again."; } }, 20000);</script>
 </body>
 </html>
