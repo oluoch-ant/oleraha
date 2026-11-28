@@ -31,7 +31,8 @@ export const DEFAULT_CHECKLIST = [
   "2pm: kales, about 5 to 8 kg",
   "4pm: growers mash mix in all pens",
   "Check for sick or weak birds; move any to the ICU",
-  "Mola Plus in the water (Mon, Wed, Fri)"
+  "Mola Plus in the water (Mon, Wed, Fri)",
+  "Weekly note: how is the flock? Write it under Care (Tue)"
 ];
 const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 /** One checklist line → {text, days}. Days come from a trailing "(Mon, Wed, Fri)"; null means every day. */
@@ -148,7 +149,7 @@ export const FEED_ITEMS = { growers: "Growers mash", maize: "Crushed maize", chi
 export function feedLabel(f) {
   const item = FEED_ITEMS[f.item] || "Feed";
   if (f.kind === "check") return `Stock check: ${f.kg} kg ${item.toLowerCase()} left`;
-  return `${f.bags ? f.bags + " × " : ""}${item}${f.kg ? " (" + f.kg + " kg)" : ""}${f.supplier ? " from " + f.supplier : ""}`;
+  return `${f.bags ? f.bags + " × " : ""}${item}${f.kg ? " (" + f.kg + " kg)" : ""}${f.supplier ? " from " + f.supplier : ""}${f.note ? " · " + f.note : ""}`;
 }
 
 /* ---------- eggs ---------- */

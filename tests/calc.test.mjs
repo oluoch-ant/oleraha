@@ -99,7 +99,7 @@ test("checklist lines: days in brackets, stable keys, eggs when laying", () => {
   assert.deepEqual(C.parseChecklistLine("Fresh water"), { text: "Fresh water", days: null });
   assert.deepEqual(C.parseChecklistLine("Kales (5 to 8 kg)"), { text: "Kales (5 to 8 kg)", days: null }, "brackets without day names stay in the text");
   const mon = C.checklistFor({}, "2026-11-30"), sun = C.checklistFor({}, "2026-11-29");
-  assert.equal(mon.length, 6); assert.equal(sun.length, 5);
+  assert.equal(mon.length, 6); assert.equal(sun.length, 5); assert.equal(C.checklistFor({}, "2026-12-01").length, 6, "Tuesday adds the weekly note, no Mola Plus");
   assert.equal(C.checklistFor({ eggsOn: true }, "2026-11-29").at(-1).key, "eggs");
   assert.equal(C.itemKey("Fresh water"), C.itemKey("Fresh water"));
   assert.equal(C.checklistFor({ checklist: ["Only this"] }, "2026-11-30").length, 1);

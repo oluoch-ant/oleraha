@@ -5,7 +5,7 @@ import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-28.2";
+const APP_VERSION = "2026-11-28.3";
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
 /* ---------- helpers ---------- */

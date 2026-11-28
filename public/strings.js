@@ -200,7 +200,7 @@ export const T = {
   farmNotes: "Farm notes",
   archived: "No longer in use",
   historyTitle: "Load the farm history",
-  historyBody: "Adds the records from 8 September 2026: the 259 day-old chicks, the sale of 58, the move out of the brooder, the 5 deaths, the ICU pen, the feed notes, the daily schedule and farm notes. Pens A and B are renamed. Run once.",
+  historyBody: "Adds Lucy's written records from 8 September 2026: the 259 day-old chicks, every vaccination and treatment, each feed bag, the expenses, the sale of 58, the 5 deaths with their dates, the brooder and ICU pens, the daily schedule and farm notes. Run once.",
   historyBtn: "Load history",
   historyDone: "History loaded",
 
@@ -247,6 +247,6 @@ export const T = {
     eggs: "Eggs",
     layingFn: (eggs, rate) => `${eggs} eggs in 7 days, laying rate ${rate}`,
     firstLayFn: d => `Not laying yet. Hens reach 20 weeks on ${d}.`,
-    gaps: "Not yet in the records: feed bought before 27 November, Mola Plus purchases, vaccines. Add them on the Feed and Money tabs and the figures will follow."
+    gaps: "Growers bags before 27 November are priced at 3,400 each and the dewormer has no cost yet. Correct them on the Feed and Money tabs and the figures will follow."
   }
 };
