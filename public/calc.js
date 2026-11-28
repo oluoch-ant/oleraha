@@ -83,12 +83,50 @@ export function firstLayDate(pens) {
 
 /* ---------- feed ---------- */
 /** Daily use in kg: growers mash, maize and the mix together. */
-export function feedRates(settings) {
+export function feedRates(settings, feed) {
   const s = withDefaults(settings);
   const days = Math.max(Number(s.mixDays) || 0, 0.5);
-  const growers = (Number(s.bagKg) || 0) / days;
-  const maize = (Number(s.maizeKg) || 0) / days;
-  return { growers, maize, mix: growers + maize, days };
+  let growers = (Number(s.bagKg) || 0) / days;
+  let maize = (Number(s.maizeKg) || 0) / days;
+  let mix = growers + maize, measured = false;
+  const m = feed ? mixStats(feed) : null;
+  if (m && m.ratePerDay) {
+    // Measured from the mixing log: how fast the mix goes, split by the ratio actually mixed.
+    mix = m.ratePerDay; growers = mix * m.growersShare; maize = mix * (1 - m.growersShare); measured = true;
+  }
+  return { growers, maize, mix, days, measured, mixStats: m };
+}
+
+/** The mixing log, oldest first. */
+export const mixes = feed => feed.filter(f => f.kind === "mix" && f.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+const mixKg = f => (Number(f.growersKg) || 0) + (Number(f.maizeKg) || 0);
+
+/**
+ * What the mixing log says: the ratio used, and how many kg of mix a day the
+ * birds get through (kg mixed before the latest batch ÷ days from the first
+ * batch to the latest). Needs two batches for a rate.
+ */
+export function mixStats(feed) {
+  const ms = mixes(feed);
+  if (!ms.length) return null;
+  const totalG = ms.reduce((a, f) => a + (Number(f.growersKg) || 0), 0), total = ms.reduce((a, f) => a + mixKg(f), 0);
+  const last = ms[ms.length - 1];
+  let ratePerDay = null, daysPerBatch = null;
+  if (ms.length >= 2) {
+    const span = daysBetween(ms[0].date, last.date);
+    const before = total - mixKg(last);
+    if (span > 0 && before > 0) { ratePerDay = before / span; daysPerBatch = span / (ms.length - 1); }
+  }
+  return { count: ms.length, first: ms[0].date, last, lastKg: mixKg(last), growersShare: total ? totalG / total : 0, ratePerDay, daysPerBatch, totalKg: total };
+}
+
+/** Mix on hand: batches add, the daily rate takes away. */
+export function mixLevel(feed, ratePerDay, today) {
+  const ms = mixes(feed).filter(f => f.date <= today);
+  let kg = 0, last = null;
+  for (const f of ms) { if (last) kg = Math.max(0, kg - ratePerDay * daysBetween(last, f.date)); kg += mixKg(f); last = f.date; }
+  if (last) kg = Math.max(0, kg - ratePerDay * daysBetween(last, today));
+  return { kg, days: ratePerDay ? kg / ratePerDay : 0, any: ms.length > 0, last };
 }
 
 /**
@@ -97,18 +135,28 @@ export function feedRates(settings) {
  * Never goes below zero.
  */
 export function stockLevel(feed, item, ratePerDay, today) {
+  // Once batches are logged (growers and maize only), stock falls by what goes
+  // into each batch; before the first logged batch it falls by the daily rate.
+  const mixFrom = (item === "growers" || item === "maize") ? (mixes(feed)[0] || {}).date || null : null;
+  const order = { check: 0, buy: 1, mix: 2 };
   const ev = feed
-    .filter(f => f.item === item && (f.kind === "buy" || f.kind === "check") && f.date && f.date <= today)
-    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === "check" ? -1 : 1));   // a check counts before that day's purchases
+    .filter(f => f.date && f.date <= today && ((f.item === item && (f.kind === "buy" || f.kind === "check")) || (mixFrom && f.kind === "mix")))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : order[a.kind] - order[b.kind]);
   let kg = 0, last = null;
+  const drain = (from, to) => {   // daily use between two dates, only before the batches take over
+    const end = mixFrom && mixFrom < to ? (mixFrom > from ? mixFrom : from) : to;
+    return ratePerDay * Math.max(0, daysBetween(from, end));
+  };
   for (const f of ev) {
-    if (last) kg = Math.max(0, kg - ratePerDay * daysBetween(last, f.date));
-    if (f.kind === "check") kg = Number(f.kg) || 0; else kg += Number(f.kg) || 0;
+    if (last) kg = Math.max(0, kg - drain(last, f.date));
+    if (f.kind === "check") kg = Number(f.kg) || 0;
+    else if (f.kind === "buy") kg += Number(f.kg) || 0;
+    else kg = Math.max(0, kg - (Number(item === "growers" ? f.growersKg : f.maizeKg) || 0));
     last = f.date;
   }
-  if (last) kg = Math.max(0, kg - ratePerDay * daysBetween(last, today));
+  if (last) kg = Math.max(0, kg - drain(last, today));
   const days = ratePerDay ? kg / ratePerDay : 0;
-  return { kg, days, rate: ratePerDay, any: ev.length > 0, last };
+  return { kg, days, rate: ratePerDay, any: ev.some(f => f.kind !== "mix"), last, byBatches: !!mixFrom };
 }
 
 /** Feed status for an item: "none", "out", "low" or "ok". */
@@ -148,7 +196,8 @@ export function totals(rows, filter) {
 export const FEED_ITEMS = { growers: "Growers mash", maize: "Crushed maize", chick: "Chick mash", greens: "Kales or other greens", other: "Other feed" };
 export function feedLabel(f) {
   const item = FEED_ITEMS[f.item] || "Feed";
-  if (f.kind === "check") return `Stock check: ${f.kg} kg ${item.toLowerCase()} left`;
+  if (f.kind === "check") return `Stock check: ${f.kg} kg ${item.toLowerCase()} left${f.note ? " · " + f.note : ""}`;
+  if (f.kind === "mix") return `Mixed ${Number(f.growersKg) || 0} kg growers + ${Number(f.maizeKg) || 0} kg maize = ${mixKg(f)} kg${f.note ? " · " + f.note : ""}`;
   return `${f.bags ? f.bags + " × " : ""}${item}${f.kg ? " (" + f.kg + " kg)" : ""}${f.supplier ? " from " + f.supplier : ""}${f.note ? " · " + f.note : ""}`;
 }
 
@@ -181,15 +230,17 @@ export function report(S, today, penName) {
   const byCategory = {};
   for (const r of rows) if (r.dir === "out") byCategory[r.category] = (byCategory[r.category] || 0) + (Number(r.amount) || 0);
   const salesRevenue = sum(flock.filter(e => e.kind === "sold"), e => e.amount);
-  const rates = feedRates(st);
+  const rates = feedRates(st, S.feed);
   const growers = stockLevel(S.feed, "growers", rates.growers, today);
   const maize = stockLevel(S.feed, "maize", rates.maize, today);
-  const feedCostPerDay = st.bagPrice / rates.days;              // growers only; maize price isn't recorded
+  const feedCostPerDay = rates.growers * (st.bagPrice / Math.max(st.bagKg, 1));   // growers only; maize price isn't recorded
+  const mix = mixLevel(S.feed, rates.mix, today);
   const hens = hensTotal(activePens(pens));
   const ages = activePens(pens).map(p => ageWeeks(p, today)).filter(w => w != null);
   const due = S.health.filter(h => h.status === "due").sort((a, b) => a.date < b.date ? -1 : 1);
-  const notesThisWeek = S.health.filter(h => h.status !== "due" && inWeek(h)).sort((a, b) => a.date < b.date ? -1 : 1);
   const days = []; for (let i = 6; i >= 0; i--) days.push(addDays(today, -i));
+  const dailyNotes = days.filter(d => S.checklistDocs && S.checklistDocs[d] && S.checklistDocs[d].note).map(d => ({ date: d, kind: "Daily note", name: S.checklistDocs[d].note }));
+  const notesThisWeek = [...S.health.filter(h => h.status !== "due" && inWeek(h)), ...dailyNotes].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const checklist = days.filter(d => S.checklistDocs && S.checklistDocs[d]).map(d => {
     const items = checklistFor(st, d), done = S.checklistDocs[d];
     const ticked = items.filter(i => done[i.key]).length;
@@ -205,7 +256,7 @@ export function report(S, today, penName) {
     money: { all, week, month, byCategory, salesRevenue, perBirdSold: sold ? salesRevenue / sold : null,
       costPerBirdRaised: arrived ? all.out / arrived : null,            // what each bird that arrived has cost so far
       toRecover: Math.max(0, -all.net), toRecoverPerBird: alive && all.net < 0 ? -all.net / alive : null },
-    feed: { growers, maize, rates, feedCostPerDay, feedCostPerBirdDay: alive ? feedCostPerDay / alive : null, lowDays: st.lowDays },
+    feed: { growers, maize, mix, rates, feedCostPerDay, feedCostPerBirdDay: alive ? feedCostPerDay / alive : null, lowDays: st.lowDays },
     hens, eggsOn: st.eggsOn, laying: st.eggsOn ? layingStats(S.eggs, hens, today) : null, firstLay: firstLayDate(activePens(pens)),
     due, notesThisWeek, checklist, daysRecorded: checklist.length, daysComplete: checklist.filter(d => d.complete).length
   };

@@ -120,7 +120,7 @@ test("report: flock totals, mortality, money and checklist days", () => {
     ],
     feed: [{ kind: "buy", item: "growers", date: "2026-11-27", kg: 50, cost: 3400 }],
     money: [], eggs: [], health: [{ status: "due", date: "2026-12-02", name: "Newcastle" }],
-    checklistDocs: { "2026-11-28": Object.fromEntries(C.checklistFor({}, "2026-11-28").map(i => [i.key, true])) }
+    checklistDocs: { "2026-11-28": { ...Object.fromEntries(C.checklistFor({}, "2026-11-28").map(i => [i.key, true])), note: "All well, windy afternoon" } }
   };
   const r = C.report(S, TODAY, () => "pen");
   assert.equal(r.arrived, 259); assert.equal(r.sold, 58); assert.equal(r.died, 5); assert.equal(r.alive, 196);
@@ -135,6 +135,34 @@ test("report: flock totals, mortality, money and checklist days", () => {
   assert.ok(Math.abs(r.money.costPerBirdRaised - (28750 + 3400) / 259) < 1e-9);
   assert.ok(Math.abs(r.money.toRecoverPerBird - (28750 + 3400 - 22900) / 196) < 1e-9);
   assert.equal(r.due.length, 1);
+  assert.deepEqual(r.notesThisWeek.map(n => n.name), ["All well, windy afternoon"], "the daily note joins the week's notes");
   assert.equal(r.pens.length, 2, "archived brooder left out");
   assert.equal(r.firstLay, "2027-01-25");
+});
+
+test("mixing log: ratio, rate, mix on hand, and stock falls by batches once logged", () => {
+  const rate = 50 / 6;
+  const feed = [
+    { kind: "buy", item: "growers", date: "2026-11-20", kg: 50 },
+    { kind: "buy", item: "maize", date: "2026-11-20", kg: 40 },
+    { kind: "mix", item: "mix", date: "2026-11-22", growersKg: 30, maizeKg: 10 },
+    { kind: "mix", item: "mix", date: "2026-11-25", growersKg: 30, maizeKg: 10 }
+  ];
+  const m = C.mixStats(feed);
+  assert.equal(m.count, 2); assert.equal(m.growersShare, 0.75); assert.equal(m.lastKg, 40);
+  assert.ok(Math.abs(m.ratePerDay - 40 / 3) < 1e-9, "40 kg lasted 3 days");
+  assert.equal(m.daysPerBatch, 3);
+  const r = C.feedRates({ bagKg: 50, maizeKg: 30, mixDays: 6 }, feed);
+  assert.equal(r.measured, true); assert.ok(Math.abs(r.growers - 10) < 1e-9); assert.ok(Math.abs(r.maize - 10 / 3) < 1e-9);
+  // growers: 50 bought 20 Nov, daily rate until the first batch on 22 Nov (2 days × 8.33), then 30 + 30 out by batches
+  const g = C.stockLevel(feed, "growers", rate, TODAY);
+  assert.ok(Math.abs(g.kg - Math.max(0, 50 - 2 * rate - 60)) < 1e-9); assert.equal(g.byBatches, true);
+  const mz = C.stockLevel(feed, "maize", 5, TODAY);
+  assert.ok(Math.abs(mz.kg - (40 - 2 * 5 - 20)) < 1e-9);
+  // mix on hand: 40 made 25 Nov, 3 days to 28 Nov at 13.3/day → 0
+  assert.equal(C.mixLevel(feed, r.mix, TODAY).kg, 0);
+  assert.ok(Math.abs(C.mixLevel(feed, r.mix, "2026-11-26").kg - (40 - 40 / 3)) < 1e-9);
+  assert.equal(C.mixStats([]), null);
+  assert.equal(C.feedRates({ bagKg: 50, maizeKg: 30, mixDays: 6 }, [feed[2]]).measured, false, "one batch gives no rate");
+  assert.equal(C.feedLabel(feed[2]), "Mixed 30 kg growers + 10 kg maize = 40 kg");
 });

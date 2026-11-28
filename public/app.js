@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-28.5";
+const APP_VERSION = "2026-11-28.6";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -181,16 +181,17 @@ function seedScreen() {
 }
 
 function feedState() {
-  const st = settings(), rates = C.feedRates(st);
+  const st = settings(), rates = C.feedRates(st, S.feed);
   const growers = C.stockLevel(S.feed, "growers", rates.growers, TODAY);
   const maize = C.stockLevel(S.feed, "maize", rates.maize, TODAY);
-  return { st, rates, growers, maize, gs: C.feedStatus(growers, st.lowDays), ms: C.feedStatus(maize, st.lowDays) };
+  const mix = C.mixLevel(S.feed, rates.mix, TODAY);
+  return { st, rates, growers, maize, mix, gs: C.feedStatus(growers, st.lowDays), ms: C.feedStatus(maize, st.lowDays) };
 }
 const bar = (level, days, cls) => `<div class="feedbar ${cls}"><i style="width:${Math.min(100, level.days / Math.max(days, 1) * 100)}%"></i></div>`;
 const buyBy = level => fmt(C.addDays(TODAY, Math.max(0, Math.floor(level.days) - 1)));
 
 function home() {
-  const { st, growers, maize, gs, ms } = feedState();
+  const { st, growers, maize, mix, rates, gs, ms } = feedState();
   const birds = C.totalBirds(S.pens, S.flock);
   const rows = C.moneyRows(S.money, S.feed, S.flock, penName);
   const m = C.totals(rows, r => C.monthKey(r.date) === C.monthKey(TODAY));
@@ -200,6 +201,7 @@ function home() {
   else if (gs === "out") alerts.push(["bad", T.growersOut]);
   else if (gs === "low") alerts.push(["bad", T.growersLowFn(Math.floor(growers.days), buyBy(growers))]);
   if (ms === "out") alerts.push(["bad", T.maizeOut]);
+  if (mix.any && rates.measured && mix.days < 0.5) alerts.push(["warn", T.mixDue]);
   else if (ms === "low") alerts.push(["warn", T.maizeLowFn(Math.floor(maize.days), buyBy(maize))]);
   const due = S.health.filter(h => h.status === "due" && h.date && C.daysBetween(TODAY, h.date) <= 7).sort((a, b) => a.date < b.date ? -1 : 1);
   for (const h of due) { const od = C.daysBetween(TODAY, h.date) < 0; alerts.push([od ? "bad" : "warn", T.healthDueFn(h.name, penName(h.penId), od, fmt(h.date))]); }
@@ -239,6 +241,10 @@ function checklistPanel() {
   const n = items.filter(i => done[i.key]).length;
   return `<section class="panel"><div class="row"><h3>${T.checklist}</h3><span class="muted">${T.checklistDoneFn(n, items.length)}</span></div>
     ${items.map(i => `<label class="chk ${done[i.key] ? "done" : ""}"><input type="checkbox" id="chk-${i.key}" data-chk="${i.key}" ${done[i.key] ? "checked" : ""}>${esc(i.text)}${i.label ? ` <span class="pill m">${esc(i.label)}</span>` : ""}</label>`).join("")}
+    <form data-form="daynote">
+      <label class="full">${T.dayNote}<textarea id="dn-text" name="note" rows="3" placeholder="${T.dayNotePlaceholder}">${esc(done.note || "")}</textarea></label>
+      <div class="full row"><button class="btn ghost">${T.saveNote}</button></div>
+    </form>
   </section>`;
 }
 
@@ -283,7 +289,7 @@ function birds() {
 }
 
 function feed() {
-  const { st, rates, growers, maize, gs, ms } = feedState();
+  const { st, rates, growers, maize, mix, gs, ms } = feedState();
   const birds = C.totalBirds(S.pens, S.flock) || 1;
   const stock = (label, level, status, cls) => `
     <div class="row"><h3>${label}</h3><span class="muted num">${level.kg.toFixed(0)} kg ${T.left}</span></div>
@@ -297,8 +303,9 @@ function feed() {
     <h2>${T.feed}</h2>
     ${stock(T.growersMash, growers, gs, "")}
     ${maize.any ? stock(T.crushedMaize, maize, ms, "maize") : `<p class="muted">${T.noMaizeYet}</p>`}
-    <p class="muted">${esc(T.feedExplainFn(st.bagKg, st.maizeKg, st.bagKg + st.maizeKg, st.mixDays, n1(rates.growers), n1(rates.maize), n1(rates.mix), Math.round(rates.mix * 1000 / birds), Math.round(rates.growers * 1000 / birds)))}</p>
+    ${rates.measured ? `<p class="muted">${T.mixByBatches}</p>` : `<p class="muted">${esc(T.feedExplainFn(st.bagKg, st.maizeKg, st.bagKg + st.maizeKg, st.mixDays, n1(rates.growers), n1(rates.maize), n1(rates.mix), Math.round(rates.mix * 1000 / birds), Math.round(rates.growers * 1000 / birds)))}</p>`}
   </section>
+  ${mixingPanel(mix, rates, birds)}
   <section class="panel"><h3>${T.boughtFeed}</h3>
     <form data-form="feedbuy">
       <label>${T.date}${dateInput("fb-date", "date")}</label>
@@ -307,6 +314,7 @@ function feed() {
       <label>${T.totalKg}<input type="number" id="fb-kg" name="kg" min="0" step="0.5" inputmode="decimal" required></label>
       <label>${T.totalCost}<input type="number" id="fb-cost" name="cost" min="0" value="${st.bagPrice}" inputmode="numeric"></label>
       <label>${T.supplier}<input id="fb-sup" name="supplier"></label>
+      <label class="full">${T.feedNote}<input id="fb-note" name="note"></label>
       <button class="btn full">${T.savePurchase}</button>
     </form>
   </section>
@@ -316,10 +324,31 @@ function feed() {
       <label>${T.date}${dateInput("fc-date", "date")}</label>
       <label>${T.feedType}<select id="fc-item" name="item"><option value="growers">${T.growersMash}</option><option value="maize">${T.crushedMaize}</option></select></label>
       <label>${T.kgLeft}<input type="number" id="fc-kg" name="kg" min="0" step="0.5" inputmode="decimal" required></label>
+      <label class="full">${T.feedNote}<input id="fc-note" name="note"></label>
       <button class="btn ghost">${T.saveCheck}</button>
     </form>
   </section>
   <section class="panel"><h3>${T.feedHistory}</h3>${listOf(S.feed, "feed", f => ({ t: C.feedLabel(f), s: fmt(f.date), a: f.cost ? KES(f.cost) : "" }))}</section>`;
+}
+
+function mixingPanel(mix, rates, birds) {
+  const m = rates.mixStats, last = m && m.last;
+  const defG = last ? Number(last.growersKg) || "" : 30, defM = last ? Number(last.maizeKg) || "" : 10;
+  return `
+  <section class="panel"><h3>${T.mixing}</h3>
+    ${mix.any ? `<div class="grid">
+      <div class="stat"><span class="v">${mix.kg.toFixed(0)} kg</span><span class="l">${T.mixOnHand}</span></div>
+      <div class="stat"><span class="v">${rates.measured ? n1(mix.days) : "—"}</span><span class="l">${T.mixDaysLeft}</span></div>
+    </div>
+    <p class="muted">${T.lastMixFn(m.lastKg, fmt(last.date))}. ${rates.measured ? esc(T.mixRateFn(n1(rates.mix), Math.round(rates.mix * 1000 / Math.max(birds, 1)), Math.round(m.growersShare * 100), n1(m.daysPerBatch))) : T.mixNoRate}</p>` : ""}
+    <form data-form="feedmix">
+      <label>${T.date}${dateInput("fm-date", "date")}</label>
+      <label>${T.mixGrowers}<input type="number" id="fm-growers" name="growersKg" min="0" step="0.5" value="${defG}" inputmode="decimal" required></label>
+      <label>${T.mixMaize}<input type="number" id="fm-maize" name="maizeKg" min="0" step="0.5" value="${defM}" inputmode="decimal" required></label>
+      <label class="full">${T.feedNote}<input id="fm-note" name="note"></label>
+      <button class="btn full">${T.saveMix}</button>
+    </form>
+  </section>`;
 }
 
 function money() {
@@ -465,7 +494,7 @@ function reportText() {
   if (r.money.costPerBirdRaised != null) L.push(`${R.costPerBird}: ${KES(r.money.costPerBirdRaised)}.` + (r.money.perBirdSold != null ? ` ${R.perBirdSold}: ${KES(r.money.perBirdSold)}.` : ""));
   const cats = Object.entries(r.money.byCategory).sort((a, b) => b[1] - a[1]);
   if (cats.length) L.push(`${R.byCategory}: ${cats.map(([c, v]) => `${c} ${KES(v)}`).join(", ")}.`);
-  L.push("", `${R.feed}: ${R.growersLeftFn(r.feed.growers.kg.toFixed(0), n1(r.feed.growers.days))}. ${r.feed.maize.any ? R.maizeLeftFn(r.feed.maize.kg.toFixed(0), n1(r.feed.maize.days)) : R.noMaize}. ${R.feedCostFn(KES(r.feed.feedCostPerDay), r.feed.feedCostPerBirdDay == null ? "—" : KES2(r.feed.feedCostPerBirdDay))}.`);
+  L.push("", `${R.feed}: ${R.growersLeftFn(r.feed.growers.kg.toFixed(0), n1(r.feed.growers.days))}.${r.feed.rates.measured ? ` ${T.mixOnHand}: ${r.feed.mix.kg.toFixed(0)} kg, ${n1(r.feed.rates.mix)} kg a day.` : ""} ${r.feed.maize.any ? R.maizeLeftFn(r.feed.maize.kg.toFixed(0), n1(r.feed.maize.days)) : R.noMaize}. ${R.feedCostFn(KES(r.feed.feedCostPerDay), r.feed.feedCostPerBirdDay == null ? "—" : KES2(r.feed.feedCostPerBirdDay))}.`);
   L.push("", `${R.care}: ${R.checklistFn(r.daysComplete, r.daysRecorded)}. ${R.due}: ${r.due.length ? r.due.map(h => `${h.name} (${fmt(h.date)})`).join(", ") : R.nothingDue}.`);
   L.push(`${R.notesWeek}: ${r.notesThisWeek.length ? r.notesThisWeek.map(h => `${fmt(h.date)} ${h.name}`).join("; ") : R.noNotes}.`);
   if (r.eggsOn) L.push("", `${R.eggs}: ${R.layingFn(r.laying.collected, r.laying.rate == null ? "—" : r.laying.rate.toFixed(0) + "%")}.`);
@@ -531,9 +560,12 @@ main.addEventListener("submit", e => {
   } else if (k === "eggs") {
     add("eggs", { date: fd.date, collected: num(fd.collected), broken: num(fd.broken) || 0 });
   } else if (k === "feedbuy") {
-    add("feed", { kind: "buy", date: fd.date, item: fd.item, bags: num(fd.bags), kg: num(fd.kg), cost: num(fd.cost), supplier: fd.supplier || "" });
+    add("feed", { kind: "buy", date: fd.date, item: fd.item, bags: num(fd.bags), kg: num(fd.kg), cost: num(fd.cost), supplier: fd.supplier || "", note: fd.note || "" });
   } else if (k === "feedcheck") {
-    add("feed", { kind: "check", date: fd.date, item: fd.item, kg: num(fd.kg) });
+    add("feed", { kind: "check", date: fd.date, item: fd.item, kg: num(fd.kg), note: fd.note || "" });
+  } else if (k === "feedmix") {
+    if (!(num(fd.growersKg) > 0 || num(fd.maizeKg) > 0)) return flash(T.errSave, true);
+    add("feed", { kind: "mix", date: fd.date, item: "mix", growersKg: num(fd.growersKg) || 0, maizeKg: num(fd.maizeKg) || 0, note: fd.note || "" });
   } else if (k === "money") {
     const dir = C.INCOME_CATEGORIES.includes(fd.category) ? "in" : "out";
     add("money", { date: fd.date, dir, category: fd.category, amount: num(fd.amount), note: fd.note || "" });
@@ -543,6 +575,9 @@ main.addEventListener("submit", e => {
     const data = { name: fd.name, startCount: num(fd.startCount), hens: num(fd.hens) || 0, hatchDate: fd.hatchDate || "", startDate: fd.startDate || TODAY, note: fd.note || "" };
     if (form.dataset.id) { update("pens", form.dataset.id, data); editingPen = null; render(); return; }
     add("pens", { ...data, order: Math.max(0, ...S.pens.map(p => Number(p.order) || 0)) + 1 });
+  } else if (k === "daynote") {
+    fb.setDoc(fb.doc(farmRef, "checklist", TODAY), { note: String(fd.note || "").trim() }, { merge: true }).catch(showErr); flash(T.flashNote);
+    return;
   } else if (k === "settings") {
     const checklist = String(fd.checklist || "").split("\n").map(l => l.trim()).filter(Boolean);
     const next = { ...settings(), startDate: fd.startDate, saleDate: fd.saleDate || "", bagKg: num(fd.bagKg), bagPrice: num(fd.bagPrice) || 0, maizeKg: num(fd.maizeKg) || 0, mixDays: num(fd.mixDays), lowDays: num(fd.lowDays) || 0, eggsOn: !!fd.eggsOn, checklist, notes: String(fd.notes || "").trim() };
@@ -562,7 +597,7 @@ function backup() {
     { name: "Birds", rows: [["Date", "What", "Pen", "To pen", "Count", "Amount KES", "Note"],
       ...byDate(S.flock).map(e => [e.date, kindName[e.kind] || e.kind, penName(e.penId), e.kind === "moved" ? penName(e.toPen) : "", n(e.count), n(e.amount), e.note || ""])] },
     { name: "Feed", rows: [["Date", "Bought or check", "Feed", "Bags", "Kg", "Cost KES", "Supplier", "Note"],
-      ...byDate(S.feed).map(f => [f.date, f.kind === "check" ? "Stock check" : "Bought", C.FEED_ITEMS[f.item] || f.item, n(f.bags), n(f.kg), n(f.cost), f.supplier || "", f.note || ""])] },
+      ...byDate(S.feed).map(f => [f.date, { check: "Stock check", mix: "Mixed" }[f.kind] || "Bought", f.kind === "mix" ? `${n(f.growersKg)} kg growers + ${n(f.maizeKg)} kg maize` : C.FEED_ITEMS[f.item] || f.item, n(f.bags), f.kind === "mix" ? (Number(f.growersKg) || 0) + (Number(f.maizeKg) || 0) : n(f.kg), n(f.cost), f.supplier || "", f.note || ""])] },
     { name: "Money", rows: [["Date", "In or out", "Category", "Amount KES", "Note", "Recorded on"],
       ...C.moneyRows(S.money, S.feed, S.flock, penName).map(r => [r.date, r.dir === "in" ? "In" : "Out", r.category, n(r.amount), r.note || "", { money: "Money tab", feed: "Feed tab", flock: "Birds tab" }[r.src]])] },
     { name: "Care", rows: [["Date", "Kind", "Status", "Pen", "What"],
@@ -570,8 +605,8 @@ function backup() {
     { name: "Eggs", rows: [["Date", "Collected", "Broken"], ...byDate(S.eggs).map(g => [g.date, n(g.collected), n(g.broken)])] },
     { name: "Pens", rows: [["Pen", "Birds now", "Start date", "Birds at start", "Hens", "Hatch date", "In use", "Note"],
       ...S.pens.map(p => [p.name, C.penCount(p, S.flock), p.startDate || "", n(p.startCount), n(p.hens), p.hatchDate || "", p.archived ? "No" : "Yes", p.note || ""])] },
-    { name: "Checklist", rows: [["Date", "Done", "Of", "Ticked"],
-      ...Object.keys(S.checklistDocs).sort().reverse().map(d => { const items = C.checklistFor(settings(), d), done = S.checklistDocs[d]; const t = items.filter(i => done[i.key]); return [d, t.length, items.length, t.map(i => i.text).join("; ")]; })] }
+    { name: "Checklist", rows: [["Date", "Done", "Of", "Ticked", "Note"],
+      ...Object.keys(S.checklistDocs).sort().reverse().map(d => { const items = C.checklistFor(settings(), d), done = S.checklistDocs[d]; const t = items.filter(i => done[i.key]); return [d, t.length, items.length, t.map(i => i.text).join("; "), done.note || ""]; })] }
   ];
   const url = URL.createObjectURL(makeXlsx(sheets));
   const a = Object.assign(document.createElement("a"), { href: url, download: `oleraha-farm-book-${TODAY}.xlsx` });

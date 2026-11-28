@@ -75,6 +75,11 @@ export const T = {
   // checklist
   checklist: "Daily checklist",
   checklistDoneFn: (n, total) => `${n} of ${total} done`,
+  dayNote: "Today's note",
+  dayNotePlaceholder: "Anything worth remembering about today: how the birds are, weather, visitors, problems.",
+  saveNote: "Save note",
+  flashNote: "Note saved",
+  dailyNote: "Daily note",
 
   // birds
   pens: "Pens",
@@ -118,6 +123,19 @@ export const T = {
   daysLeft: "Days left",
   runsOut: "Runs out around",
   noMaizeYet: "No maize recorded yet. Add your maize purchases here and the app will track it too.",
+  mixing: "Mixing",
+  mixOnHand: "Mix on hand",
+  mixDaysLeft: "Days of mix",
+  lastMixFn: (kg, d) => `Last batch: ${kg} kg on ${d}`,
+  mixRateFn: (kg, g, share, days) => `About ${kg} kg of mix a day, ${g} g per bird. Ratio ${share}% growers. A batch lasts about ${days} days.`,
+  mixNoRate: "Log a second batch and the app will work out how fast the mix goes.",
+  mixByBatches: "Growers and maize stock now fall by what goes into each batch. If a batch goes unrecorded, do a stock check.",
+  mixDue: "The mix is nearly finished. Time to mix a new batch.",
+  mixGrowers: "Growers mash, kg",
+  mixMaize: "Crushed maize, kg",
+  mixTotalFn: kg => `Makes ${kg} kg of mix`,
+  saveMix: "Save batch",
+  feedNote: "Note",
   feedExplainFn: (bagKg, maizeKg, mixKg, days, growersRate, maizeRate, mixRate, gMixPerBird, gGrowersPerBird) =>
     `One ${bagKg} kg bag of growers mash mixed with ${maizeKg} kg of maize makes ${mixKg} kg of feed and lasts ${days} days. That's about ${mixRate} kg of mixed feed a day (${growersRate} kg growers, ${maizeRate} kg maize), or ${gMixPerBird} g per bird, of which ${gGrowersPerBird} g is growers mash. Change these in Setup.`,
   boughtFeed: "Bought feed",
