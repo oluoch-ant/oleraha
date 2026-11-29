@@ -19,3 +19,9 @@ export const FARM_ID = "oleraha";
 // the local emulators under the demo project instead of the real one.
 export const USE_EMULATORS = ["localhost", "127.0.0.1"].includes(location.hostname);
 export const EMULATOR_PROJECT = "demo-oleraha";
+
+// How the app greets each account. Anyone else gets their Google first name.
+export const USER_NAMES = {
+  "oluoch@gmail.com": "Anthony",
+  "luciarapendaoluoch@gmail.com": "Lucia"
+};

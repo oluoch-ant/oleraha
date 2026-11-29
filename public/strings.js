@@ -116,7 +116,7 @@ export const T = {
   howMany: "How many",
   movedTo: "Moved to (if moved)",
   notMoving: "Not moving",
-  amountIfSold: "Amount, KES (if sold or bought)",
+  amountIfSold: "Amount, KSh (if sold or bought)",
   note: "Note",
   notePlaceholder: "e.g. sold to a neighbour",
   save: "Save",
@@ -161,7 +161,7 @@ export const T = {
   feedType: "Feed",
   bags: "Bags",
   totalKg: "Total kg",
-  totalCost: "Total cost, KES",
+  totalCost: "Total cost, KSh",
   supplier: "Supplier",
   savePurchase: "Save purchase",
   stockCheck: "Stock check",
@@ -181,7 +181,7 @@ export const T = {
   category: "Category",
   groupOut: "Money out",
   groupIn: "Money in",
-  amount: "Amount, KES",
+  amount: "Amount, KSh",
   autoNote: "Feed you buy and birds you sell or buy are added here automatically from the Feed and Birds tabs.",
   allEntries: "All entries",
   noEntries: "No entries yet.",
@@ -208,7 +208,7 @@ export const T = {
   recordsStart: "Records start on",
   cockSaleDate: "Cock sale date",
   bagSize: "Bag size, kg",
-  bagPrice: "Bag price, KES",
+  bagPrice: "Bag price, KSh",
   maizePerBag: "Maize mixed into each bag, kg",
   mixDays: "Days one bag's mix lasts",
   lowDaysLabel: "Warn me when feed has this many days left",
@@ -290,6 +290,6 @@ export const T = {
     eggs: "Eggs",
     layingFn: (eggs, rate) => `${eggs} eggs in 7 days, laying rate ${rate}`,
     firstLayFn: d => `Not laying yet. Hens reach 20 weeks on ${d}.`,
-    gaps: "Growers bags before 27 November are priced at 3,400 each and the dewormer has no cost yet. Correct them on the Feed and Money tabs and the figures will follow. The first lot's hen sale (KES 15,000) is a note, not counted here."
+    gaps: "Growers bags before 27 November are priced at 3,400 each and the dewormer has no cost yet. Correct them on the Feed and Money tabs and the figures will follow. The first lot's hen sale (KSh 15,000) is a note, not counted here."
   }
 };

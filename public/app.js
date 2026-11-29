@@ -4,15 +4,15 @@ import * as C from "./calc.js";
 import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
-import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
+import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-29.3";
+const APP_VERSION = "2026-11-29.4";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
 /* ---------- helpers ---------- */
-const KES = n => "KES " + Math.round(n || 0).toLocaleString("en-KE");
-const KES2 = n => "KES " + (Number(n) || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const KES = n => "KSh " + Math.round(n || 0).toLocaleString("en-KE");
+const KES2 = n => "KSh " + (Number(n) || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = s => s ? C.parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 const n1 = x => (Math.round(x * 10) / 10).toFixed(1);
@@ -136,7 +136,7 @@ function unsubscribe() { while (unsubs.length) unsubs.pop()(); }
 /* ---------- render ---------- */
 const main = document.getElementById("main");
 const hdrEl = document.getElementById("hdr");
-const firstName = () => { const u = S.user; if (!u) return ""; const n = (u.displayName || "").trim().split(/\s+/)[0]; return n ? n[0].toUpperCase() + n.slice(1) : ""; };
+const firstName = () => { const u = S.user; if (!u) return ""; const known = USER_NAMES[String(u.email || "").toLowerCase()]; if (known) return known; const n = (u.displayName || "").trim().split(/\s+/)[0]; return n ? n[0].toUpperCase() + n.slice(1) : ""; };
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${ICON.setup}</svg>`;
 function render() {
   const saved = captureForms();
@@ -256,10 +256,10 @@ function home() {
   <section class="panel">
     <div class="row"><h3>${T.monthMoneyFn(C.parse(TODAY).toLocaleDateString("en-GB", { month: "long" }))}</h3><button class="btn small ghost" data-go="money">${T.openMoney}</button></div>
     <div class="grid">
-      <div class="stat"><span class="v" style="color:var(--g)">${KES(m.in)}</span><span class="l">${T.moneyIn}</span></div>
-      <div class="stat"><span class="v" style="color:var(--red)">${KES(m.out)}</span><span class="l">${T.moneyOut}</span></div>
-      <div class="stat"><span class="v">${KES(m.net)}</span><span class="l">${T.balance}</span></div>
-      <div class="stat"><span class="v">${KES(w.net)}</span><span class="l">${T.weekBalance}</span></div>
+      <div class="stat"><span class="v kes" style="color:var(--g)">${KES(m.in)}</span><span class="l">${T.moneyIn}</span></div>
+      <div class="stat"><span class="v kes" style="color:var(--red)">${KES(m.out)}</span><span class="l">${T.moneyOut}</span></div>
+      <div class="stat"><span class="v kes">${KES(m.net)}</span><span class="l">${T.balance}</span></div>
+      <div class="stat"><span class="v kes">${KES(w.net)}</span><span class="l">${T.weekBalance}</span></div>
     </div>
   </section>
   ${isSunday() ? reportPanel(true) : ""}`;
@@ -391,10 +391,10 @@ function money() {
   return `
   ${reportPanel(false)}
   <section class="grid" style="grid-template-columns:1fr 1fr">
-    <div class="stat card"><span class="v" style="color:var(--g)">${KES(m.in)}</span><span class="l">${T.inMonth}</span></div>
-    <div class="stat card"><span class="v" style="color:var(--red)">${KES(m.out)}</span><span class="l">${T.outMonth}</span></div>
-    <div class="stat card"><span class="v">${KES(all.net)}</span><span class="l">${T.profit}</span></div>
-    <div class="stat card"><span class="v">${rep.money.toRecoverPerBird == null ? "—" : KES(rep.money.toRecoverPerBird)}</span><span class="l">${T.toRecover}</span></div>
+    <div class="stat card"><span class="v kes" style="color:var(--g)">${KES(m.in)}</span><span class="l">${T.inMonth}</span></div>
+    <div class="stat card"><span class="v kes" style="color:var(--red)">${KES(m.out)}</span><span class="l">${T.outMonth}</span></div>
+    <div class="stat card"><span class="v kes">${KES(all.net)}</span><span class="l">${T.profit}</span></div>
+    <div class="stat card"><span class="v kes">${rep.money.toRecoverPerBird == null ? "—" : KES(rep.money.toRecoverPerBird)}</span><span class="l">${T.toRecover}</span></div>
   </section>
   ${formCard("f-money", T.addMoney, `
     <form data-form="money">
@@ -495,7 +495,7 @@ function listOf(arr, c, f) {
 const reportData = () => C.report({ ...S, settings: settings() }, TODAY, penName);
 function reportPanel(sunday) {
   const r = reportData(), R = T.report, cats = Object.entries(r.money.byCategory).sort((a, b) => b[1] - a[1]);
-  const stat = (v, l) => `<div class="stat"><span class="v" style="font-size:1.2rem">${v}</span><span class="l">${l}</span></div>`;
+  const stat = (v, l) => `<div class="stat"><span class="v kes">${v}</span><span class="l">${l}</span></div>`;
   return `<details class="panel" ${sunday ? "open" : ""}>
     <summary><div class="row"><h2>${R.title}</h2><span class="muted">${R.weekOf(fmt(TODAY))}</span></div></summary>
     ${sunday ? `<div class="alert ok">${R.sunday}</div>` : ""}
@@ -636,11 +636,11 @@ function backup() {
   const kindName = { death: "Died", sold: "Sold", bought: "Bought or hatched", moved: "Moved" };
   const sheets = [
     { name: "Summary", rows: [[T.report.title + ", " + fmt(TODAY)], ...reportText().split("\n").slice(2).map(l => [l])] },
-    { name: "Birds", rows: [["Date", "What", "Pen", "To pen", "Count", "Amount KES", "Note"],
+    { name: "Birds", rows: [["Date", "What", "Pen", "To pen", "Count", "Amount KSh", "Note"],
       ...byDate(S.flock).map(e => [e.date, kindName[e.kind] || e.kind, penName(e.penId), e.kind === "moved" ? penName(e.toPen) : "", n(e.count), n(e.amount), e.note || ""])] },
-    { name: "Feed", rows: [["Date", "Bought or check", "Feed", "Bags", "Kg", "Cost KES", "Supplier", "Note"],
+    { name: "Feed", rows: [["Date", "Bought or check", "Feed", "Bags", "Kg", "Cost KSh", "Supplier", "Note"],
       ...byDate(S.feed).map(f => [f.date, { check: "Stock check", mix: "Mixed" }[f.kind] || "Bought", f.kind === "mix" ? `${n(f.growersKg)} kg growers + ${n(f.maizeKg)} kg maize` : C.FEED_ITEMS[f.item] || f.item, n(f.bags), f.kind === "mix" ? (Number(f.growersKg) || 0) + (Number(f.maizeKg) || 0) : n(f.kg), n(f.cost), f.supplier || "", f.note || ""])] },
-    { name: "Money", rows: [["Date", "In or out", "Category", "Amount KES", "Note", "Recorded on"],
+    { name: "Money", rows: [["Date", "In or out", "Category", "Amount KSh", "Note", "Recorded on"],
       ...C.moneyRows(S.money, S.feed, S.flock, penName).map(r => [r.date, r.dir === "in" ? "In" : "Out", r.category, n(r.amount), r.note || "", { money: "Money tab", feed: "Feed tab", flock: "Birds tab" }[r.src]])] },
     { name: "Care", rows: [["Date", "Kind", "Status", "Pen", "What"],
       ...byDate(S.health).map(h => [h.date, h.kind, h.status === "due" ? "Due" : "Done", penName(h.penId), h.name])] },

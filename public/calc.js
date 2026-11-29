@@ -339,7 +339,7 @@ export function findIssues(S, today, penName, dismissed = {}) {
   };
   dup(flock, e => `${e.date}|${e.penId}|${e.kind}|${e.count}|${e.toPen || ""}`, e => `${e.kind} ${e.count} in ${penName(e.penId)}`, "flock");
   dup(feed.filter(f => f.kind === "buy"), f => `${f.date}|${f.item}|${f.kg}|${f.cost}`, f => feedLabel(f), "feed");
-  dup(S.money, m => `${m.date}|${m.category}|${m.amount}`, m => `${m.category} KES ${m.amount}`, "money");
+  dup(S.money, m => `${m.date}|${m.category}|${m.amount}`, m => `${m.category} KSh ${m.amount}`, "money");
 
   // Care: done but dated ahead
   for (const h of S.health) if (h.status !== "due" && h.date > today) add(`future:${h.id}`, "warn",

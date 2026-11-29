@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Farm records app for Oleraha, a small Improved Kienyeji poultry farm in Kenya. Owner: Anthony Oluoch. Day-to-day user: his sister Lucy, on her phone. British English, KES, en-GB dates. Phone first, big touch targets.
+Farm records app for Oleraha, a small Improved Kienyeji poultry farm in Kenya. Owner: Anthony Oluoch. Day-to-day user: his sister Lucy, on her phone. British English, money shown as KSh, en-GB dates. Phone first, big touch targets.
 
 ## Layout
 
@@ -16,7 +16,7 @@ Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maiz
 
 ## Look (restyled 29 Nov 2026, after Anthony's reference)
 
-Deep green header (`renderHeader()`: greeting, date, sync line and a headline card on Today; a light title bar with a context pill and a gear on other tabs), white rounded cards (`.panel`, `.stat.card`), a row of icon tiles, forms inside collapsible `details.panel` cards (`formCard()`), list rows with an icon thumb (`thumb()`), a bottom bar of five tabs (Setup is reached from the avatar or gear; it shows in the side nav on a laptop). Toasts for saves. Dark mode via tokens in index.html.
+Deep green header (`renderHeader()`: greeting, date, sync line and a headline card on Today; a light title bar with a context pill and a gear on other tabs), white rounded cards (`.panel`, `.stat.card`), a row of icon tiles, forms inside collapsible `details.panel` cards (`formCard()`), list rows with an icon thumb (`thumb()`), a bottom bar of five tabs (Setup is reached from the avatar or gear; it shows in the side nav on a laptop). Toasts for saves. Light mode only (dark mode removed at Anthony's request). Greetings come from `USER_NAMES` in firebase-config.js.
 
 ## Rules of thumb
 
