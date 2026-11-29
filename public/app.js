@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-29.1";
+const APP_VERSION = "2026-11-29.2";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -21,7 +21,7 @@ document.getElementById("today").textContent = T.appSub + " · " + C.parse(TODAY
 
 /* ---------- state ---------- */
 const COLS = ["pens", "flock", "feed", "money", "eggs", "health"];
-const S = { user: null, farm: undefined, pens: [], flock: [], feed: [], money: [], eggs: [], health: [], checklist: {}, checklistDocs: {}, ready: false, denied: false, pending: {}, fromCache: false };
+const S = { user: null, farm: undefined, pens: [], flock: [], feed: [], money: [], eggs: [], health: [], checklist: {}, checklistDocs: {}, dismissed: {}, ready: false, denied: false, pending: {}, fromCache: false };
 const settings = () => C.withDefaults(S.farm && S.farm.settings);
 const penName = id => id === "all" ? T.allPens : (S.pens.find(p => p.id === id) || {}).name || "pen";
 const biggestPen = () => pensInUse().slice().sort((a, b) => C.penCount(b, S.flock) - C.penCount(a, S.flock))[0];
@@ -104,7 +104,7 @@ async function signIn() {
 function subscribe() {
   unsubscribe();
   S.ready = false; S.denied = false; S.pending = {}; S.farm = undefined;
-  const waiting = new Set(["farm", ...COLS, "checklist"]);
+  const waiting = new Set(["farm", ...COLS, "checklist", "dismissed"]);
   const timer = setTimeout(() => { if (!S.ready) { syncEl.textContent = T.cantReach; syncEl.className = "status bad"; } }, 12000);
   const done = (k, snap) => {
     S.pending[k] = snap.metadata.hasPendingWrites;
@@ -124,6 +124,7 @@ function subscribe() {
     if (c === "pens") S.pens.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
     done(c, q);
   }, onErr));
+  unsubs.push(fb.onSnapshot(fb.doc(farmRef, "flags", "dismissed"), opts, s => { S.dismissed = s.exists() ? s.data() : {}; done("dismissed", s); }, onErr));
   unsubs.push(fb.onSnapshot(fb.query(col("checklist"), fb.where(fb.documentId(), ">=", C.addDays(TODAY, -60))), opts, q => {
     S.checklistDocs = {}; for (const d of q.docs) S.checklistDocs[d.id] = d.data();
     S.checklist[TODAY] = S.checklistDocs[TODAY] || {}; done("checklist", q);
@@ -212,6 +213,7 @@ function home() {
     <div class="row"><h2>${T.today}</h2><span class="muted">${T.birdsFn(birds)}</span></div>
     ${alerts.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join("")}
   </section>
+  ${issuesPanel()}
   ${checklistPanel()}
   <section class="panel">
     <div class="row"><h3>${T.feedLeft}</h3><span class="muted num">${T.kgGrowersFn(growers.kg.toFixed(0))}${maize.any ? " · " + T.kgMaizeFn(maize.kg.toFixed(0)) : ""}</span></div>
@@ -233,6 +235,17 @@ function home() {
     </div>
   </section>
   ${isSunday() ? reportPanel(true) : ""}`;
+}
+
+const issues = () => C.findIssues({ ...S, settings: settings() }, TODAY, penName, S.dismissed).map(i => ({ ...i, text: i.text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, d) => fmt(d)) }));
+function issuesPanel() {
+  const list = issues();
+  if (!list.length) return "";
+  return `<section class="panel"><div class="row"><h3>${T.issuesTitle}</h3><span class="muted">${T.issuesCountFn(list.length)}</span></div>
+    <p class="muted" style="margin:0">${T.issuesBody}</p>
+    ${list.map(i => `<div class="alert ${i.severity}" style="flex-direction:column;align-items:stretch;gap:8px"><div>${esc(i.text)}</div>
+      <div class="row" style="justify-content:flex-start">${i.action ? `<button class="btn small" data-fix="${esc(i.action.type)}" data-col="${esc(i.action.col)}" data-id="${esc(i.action.id)}" data-json='${esc(JSON.stringify(i.action.data || {}))}'>${esc(i.action.label)}</button>` : ""}<button class="btn small ghost" data-dismiss="${esc(i.id)}">${T.itsRight}</button></div></div>`).join("")}
+  </section>`;
 }
 
 function checklistPanel() {
@@ -520,6 +533,14 @@ main.addEventListener("click", async e => {
   if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "share") return shareReport();
   const go = t.closest("[data-go]"); if (go) return goTab(go.dataset.go);
+  const dis = t.closest("[data-dismiss]"); if (dis) { fb.setDoc(fb.doc(farmRef, "flags", "dismissed"), { [dis.dataset.dismiss]: true }, { merge: true }).catch(showErr); flash(T.issueFixed); return; }
+  const fix = t.closest("[data-fix]");
+  if (fix) {
+    if (!fix.classList.contains("armed")) { fix.classList.add("armed"); fix.textContent = T.tapAgain; setTimeout(() => { if (fix.isConnected) render(); }, 4000); return; }
+    if (fix.dataset.fix === "delete") del(fix.dataset.col, fix.dataset.id);
+    else update(fix.dataset.col, fix.dataset.id, JSON.parse(fix.dataset.json || "{}"));
+    return;
+  }
   const ed = t.closest("[data-edit]"); if (ed) { editingPen = ed.dataset.edit; render(); document.getElementById("pe-name").focus(); return; }
   if (t.closest("[data-cancel-edit]")) { editingPen = null; render(); return; }
   const d = t.closest("[data-del]");

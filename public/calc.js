@@ -143,21 +143,26 @@ export function stockLevel(feed, item, ratePerDay, today) {
   const ev = feed
     .filter(f => f.date && f.date <= today && ((f.item === item && (f.kind === "buy" || f.kind === "check")) || (mixFrom && f.kind === "mix")))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : order[a.kind] - order[b.kind]);
-  let kg = 0, last = null;
+  let kg = 0, last = null, tracked = false;   // tracked: a purchase or check has been seen, so stock is known
+  const shortfalls = [], checks = [];   // things that don't add up, for findIssues
   const drain = (from, to) => {   // daily use between two dates, only before the batches take over
     const end = mixFrom && mixFrom < to ? (mixFrom > from ? mixFrom : from) : to;
     return ratePerDay * Math.max(0, daysBetween(from, end));
   };
   for (const f of ev) {
     if (last) kg = Math.max(0, kg - drain(last, f.date));
-    if (f.kind === "check") kg = Number(f.kg) || 0;
-    else if (f.kind === "buy") kg += Number(f.kg) || 0;
-    else kg = Math.max(0, kg - (Number(item === "growers" ? f.growersKg : f.maizeKg) || 0));
+    if (f.kind === "check") { if (tracked) checks.push({ id: f.id, date: f.date, expected: kg, counted: Number(f.kg) || 0 }); kg = Number(f.kg) || 0; tracked = true; }
+    else if (f.kind === "buy") { kg += Number(f.kg) || 0; tracked = true; }
+    else {
+      const need = Number(item === "growers" ? f.growersKg : f.maizeKg) || 0;
+      if (tracked && need > kg + 0.5) shortfalls.push({ id: f.id, date: f.date, needed: need, had: kg });
+      kg = Math.max(0, kg - need);
+    }
     last = f.date;
   }
   if (last) kg = Math.max(0, kg - drain(last, today));
   const days = ratePerDay ? kg / ratePerDay : 0;
-  return { kg, days, rate: ratePerDay, any: ev.some(f => f.kind !== "mix"), last, byBatches: !!mixFrom };
+  return { kg, days, rate: ratePerDay, any: ev.some(f => f.kind !== "mix"), last, byBatches: !!mixFrom, shortfalls, checks };
 }
 
 /** Feed status for an item: "none", "out", "low" or "ok". */
@@ -259,6 +264,90 @@ export function report(S, today, penName) {
       toRecover: Math.max(0, -all.net), toRecoverPerBird: alive && all.net < 0 ? -all.net / alive : null },
     feed: { growers, maize, mix, rates, feedCostPerDay, feedCostPerBirdDay: alive ? feedCostPerDay / alive : null, lowDays: st.lowDays },
     hens, eggsOn: st.eggsOn, laying: st.eggsOn ? layingStats(S.eggs, hens, today) : null, firstLay: firstLayDate(activePens(pens)),
-    due, notesThisWeek, checklist, daysRecorded: checklist.length, daysComplete: checklist.filter(d => d.complete).length
+    due, notesThisWeek, checklist, daysRecorded: checklist.length, daysComplete: checklist.filter(d => d.complete).length,
+    issues: findIssues(S, today, penName, S.dismissed || {}).length
   };
+}
+
+/* ---------- things to check ---------- */
+/**
+ * Looks for records that don't add up and returns questions for Lucy, each
+ * with a stable id (so "It's right" can hide it for good) and, where one
+ * action settles it, that action. `S` as for report(); `dismissed` is {id: true}.
+ */
+export function findIssues(S, today, penName, dismissed = {}) {
+  const out = [];
+  const add = (id, severity, text, action) => { if (!dismissed[id]) out.push({ id, severity, text, action }); };
+  const st = withDefaults(S.settings), pens = S.pens, flock = S.flock, feed = S.feed;
+  const rates = feedRates(st, feed);
+  const fmt = d => d;   // dates are shown as given; the app formats them
+
+  // Feed: batches bigger than stock, counts far from expected, maize used but never bought
+  for (const item of ["growers", "maize"]) {
+    const name = FEED_ITEMS[item].toLowerCase();
+    const level = stockLevel(feed, item, rates[item], today);
+    for (const sf of level.shortfalls) add(`short:${item}:${sf.id}`, "bad",
+      `On ${fmt(sf.date)} the batch needed ${sf.needed} kg of ${name} but only ${sf.had.toFixed(0)} kg was in stock. Was a bag opened without being recorded? Add the purchase, or do a stock check.`);
+    const c = level.checks[level.checks.length - 1];
+    if (c && c.expected > 0) {
+      const diff = c.counted - c.expected;
+      if (Math.abs(diff) > Math.max(10, c.expected * 0.25)) add(`check:${item}:${c.id}`, "warn",
+        `Your count on ${fmt(c.date)} (${c.counted} kg ${name}) was ${Math.abs(diff).toFixed(0)} kg ${diff < 0 ? "less" : "more"} than expected (${c.expected.toFixed(0)} kg). If feed is going ${diff < 0 ? "faster" : "slower"} than the setting, change "Days one bag's mix lasts" in Setup.`);
+    }
+  }
+  if (mixes(feed).some(m => Number(m.maizeKg) > 0) && !feed.some(f => f.item === "maize" && (f.kind === "buy" || f.kind === "check")))
+    add("maize:none", "warn", "Batches use crushed maize but no maize purchase or stock check is recorded, so the maize stock can't be tracked. Add the last maize purchase on the Feed tab.");
+
+  // Birds: notes that contradict the entry, sales with no money, pens overdrawn, hens > birds
+  for (const e of flock) {
+    const note = String(e.note || "");
+    if (e.kind === "death" && /\b(sold|sale|buyer)\b/i.test(note)) add(`note:${e.id}`, "bad",
+      `Recorded as died on ${fmt(e.date)} (${e.count} in ${penName(e.penId)}), but the note says "${note}". Should it be a sale?`, { type: "delete", col: "flock", id: e.id, label: "Delete it, I'll re-enter it as a sale" });
+    if (e.kind === "sold" && /\b(died|dead|death)\b/i.test(note)) add(`note:${e.id}`, "bad",
+      `Recorded as sold on ${fmt(e.date)}, but the note says "${note}". Should it be a death?`, { type: "delete", col: "flock", id: e.id, label: "Delete it, I'll re-enter it as a death" });
+    if (e.kind === "sold" && !(Number(e.amount) > 0)) add(`noamount:${e.id}`, "warn",
+      `Sold ${e.count} birds from ${penName(e.penId)} on ${fmt(e.date)} with no amount, so the money isn't counted. Delete and re-enter it with the amount if it was paid for.`, { type: "delete", col: "flock", id: e.id, label: "Delete it" });
+  }
+  // walk the flock in date order and see if any pen goes below zero
+  const counts = {}; for (const p of pens) counts[p.id] = Number(p.startCount) || 0;
+  const ordered = flock.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const over = new Set();
+  for (const e of ordered) {
+    const c = Number(e.count) || 0;
+    if (e.kind === "bought") counts[e.penId] = (counts[e.penId] || 0) + c;
+    else {
+      const had = counts[e.penId] || 0;
+      if (c > had && !over.has(e.penId)) { over.add(e.penId); add(`over:${e.id}`, "bad",
+        `${penName(e.penId)} couldn't lose ${c} birds on ${fmt(e.date)}: it had ${had} by the records. Check the pen or the count on that entry.`); }
+      counts[e.penId] = had - c;
+      if (e.kind === "moved") counts[e.toPen] = (counts[e.toPen] || 0) + c;
+    }
+  }
+  for (const p of activePens(pens)) {
+    const n = penCount(p, flock);
+    if (Number(p.hens) > n) add(`hens:${p.id}`, "warn", `${p.name} has ${p.hens} hens recorded but only ${n} birds. Edit the pen in Setup.`);
+  }
+
+  // Duplicates: the same thing twice on one day
+  const dup = (rows, key, label, col) => {
+    const seen = {};
+    for (const r of rows.slice().sort((a, b) => String(a.created || "").localeCompare(String(b.created || "")))) {
+      const k = key(r); if (!k) continue;
+      if (seen[k]) add(`dup:${col}:${r.id}`, "warn", `Two identical entries on ${fmt(r.date)}: ${label(r)}. One may be a double tap.`, { type: "delete", col, id: r.id, label: "Delete the second one" });
+      else seen[k] = r;
+    }
+  };
+  dup(flock, e => `${e.date}|${e.penId}|${e.kind}|${e.count}|${e.toPen || ""}`, e => `${e.kind} ${e.count} in ${penName(e.penId)}`, "flock");
+  dup(feed.filter(f => f.kind === "buy"), f => `${f.date}|${f.item}|${f.kg}|${f.cost}`, f => feedLabel(f), "feed");
+  dup(S.money, m => `${m.date}|${m.category}|${m.amount}`, m => `${m.category} KES ${m.amount}`, "money");
+
+  // Care: done but dated ahead
+  for (const h of S.health) if (h.status !== "due" && h.date > today) add(`future:${h.id}`, "warn",
+    `"${h.name}" is marked done but dated ${fmt(h.date)}, which is ahead. Should it be due on that date?`, { type: "update", col: "health", id: h.id, data: { status: "due" }, label: "Make it due" });
+
+  // Feed bought with no cost (history part bags excepted: they carry a cost)
+  for (const f of feed) if (f.kind === "buy" && !(Number(f.cost) > 0) && f.item !== "greens") add(`nocost:${f.id}`, "warn",
+    `${feedLabel(f)} on ${fmt(f.date)} has no cost, so it's missing from the money. If it was paid for, delete and re-enter it with the cost.`, { type: "delete", col: "feed", id: f.id, label: "Delete it" });
+
+  return out.sort((a, b) => (a.severity === "bad" ? 0 : 1) - (b.severity === "bad" ? 0 : 1));
 }

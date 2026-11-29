@@ -175,3 +175,41 @@ test("mixing log: ratio, rate, mix on hand, and stock falls by batches once logg
   assert.equal(C.feedRates({ bagKg: 50, maizeKg: 30, mixDays: 6 }, [feed[2]]).measured, false, "one batch gives no rate");
   assert.equal(C.feedLabel(feed[2]), "Mixed 30 kg growers + 10 kg maize = 40 kg");
 });
+
+test("things to check: contradictions, overdrawn pens, duplicates, future done, shortfalls", () => {
+  const penName = id => ({ "a": "Pen A", "b": "Pen B" })[id] || id;
+  const S = {
+    settings: { bagKg: 50, maizeKg: 30, mixDays: 6 },
+    pens: [{ id: "a", name: "Pen A", startCount: 3, hens: 0 }, { id: "b", name: "Pen B", startCount: 10, hens: 12 }],
+    flock: [
+      { id: "f1", date: "2026-11-02", penId: "a", kind: "death", count: 2, note: "Sold to a neighbour", created: "1" },
+      { id: "f2", date: "2026-11-05", penId: "a", kind: "death", count: 5, note: "", created: "2" },
+      { id: "f3", date: "2026-11-06", penId: "b", kind: "sold", count: 1, amount: null, created: "3" },
+      { id: "f4", date: "2026-11-07", penId: "b", kind: "death", count: 1, created: "4" },
+      { id: "f5", date: "2026-11-07", penId: "b", kind: "death", count: 1, created: "5" }
+    ],
+    feed: [
+      { id: "g1", kind: "buy", item: "growers", date: "2026-11-25", kg: 50, cost: 3400 },
+      { id: "c1", kind: "check", item: "growers", date: "2026-11-27", kg: 20 },
+      { id: "m1", kind: "mix", item: "mix", date: "2026-11-28", growersKg: 30, maizeKg: 10 },
+      { id: "g2", kind: "buy", item: "growers", date: "2026-11-20", kg: 50, cost: null }
+    ],
+    money: [{ id: "x1", date: "2026-10-16", category: "Equipment", amount: 3000, created: "1" }, { id: "x2", date: "2026-10-16", category: "Equipment", amount: 3000, created: "2" }],
+    eggs: [], health: [{ id: "h1", date: "2026-12-08", status: "done", name: "To give DCP" }], checklistDocs: {}
+  };
+  const ids = C.findIssues(S, TODAY, penName).map(i => i.id);
+  for (const want of ["note:f1", "over:f2", "noamount:f3", "dup:flock:f5", "dup:money:x2", "future:h1", "short:growers:m1", "maize:none", "hens:b", "nocost:g2"])
+    assert.ok(ids.includes(want), "expected " + want + " in " + ids.join(", "));
+  assert.ok(!ids.includes("over:f3"), "only the first overdraw per pen is flagged");
+  assert.equal(C.findIssues(S, TODAY, penName, { "note:f1": true }).some(i => i.id === "note:f1"), false, "dismissed items stay hidden");
+  const future = C.findIssues(S, TODAY, penName).find(i => i.id === "future:h1");
+  assert.deepEqual(future.action, { type: "update", col: "health", id: "h1", data: { status: "due" }, label: "Make it due" });
+  // Lucy's case: count after mixing on the same day is not a shortfall
+  const clean = { ...S, flock: [], money: [], health: [], pens: [], feed: [
+    { id: "g1", kind: "buy", item: "growers", date: "2026-11-27", kg: 50, cost: 3400 },
+    { id: "m0", kind: "mix", item: "mix", date: "2026-11-28", growersKg: 30, maizeKg: 10 },
+    { id: "c1", kind: "check", item: "growers", date: "2026-11-28", kg: 20 },
+    { id: "mz", kind: "check", item: "maize", date: "2026-11-28", kg: 30 }
+  ] };
+  assert.deepEqual(C.findIssues(clean, TODAY, penName), []);
+});
