@@ -4,11 +4,11 @@
 // farm that already exists (the Setup tab offers it once) without duplicating.
 import { DEFAULT_SETTINGS, DEFAULT_CHECKLIST } from "./calc.js";
 
-export const HISTORY_VERSION = 3;
+export const HISTORY_VERSION = 4;
 
 export const FARM_NOTES = `Feeding: 8am growers mash mix; 2pm kales, about 5 to 8 kg, grown on the farm; 4pm growers mash mix. Kales were introduced at 5 weeks to improve the variety and nutritional value of the diet.
 
-Mola Plus is mixed in the water on Monday, Wednesday and Friday. It has microbials that help gut health. KES 1,300 for 5 litres, which lasts about 2 months.
+Mola Plus is mixed in the water on Monday, Wednesday and Friday. It has microbials that help gut health. KSh 1,300 for 5 litres, which lasts about 2 months.
 
 The ICU pen houses sick and injured birds.
 
@@ -32,13 +32,13 @@ export const PENS = [
 // Flock movements, from Lucy's diary. 259 − 58 sold − 5 died = 196.
 export const FLOCK = [
   { id: "h-2026-09-08-arrived", date: "2026-09-08", penId: "brooder", kind: "bought", count: 259, toPen: null, amount: 28750,
-    note: "Day-old chicks from Kuku Farm: 250 at KES 115 each, plus 9 free" },
+    note: "Day-old chicks from Kuku Farm: 250 at KSh 115 each, plus 9 free" },
   { id: "h-2026-10-07-brooder-out", date: "2026-10-07", penId: "brooder", kind: "moved", count: 259, toPen: "pen-b", amount: null,
     note: "Out of the brooder at 4 weeks" },
   { id: "h-2026-10-08-death", date: "2026-10-08", penId: "pen-b", kind: "death", count: 1, toPen: null, amount: null, note: "Deformed" },
   { id: "h-2026-10-21-death", date: "2026-10-21", penId: "pen-b", kind: "death", count: 1, toPen: null, amount: null, note: "Injured by the cage" },
   { id: "h-2026-10-26-sold", date: "2026-10-26", penId: "pen-b", kind: "sold", count: 58, toPen: null, amount: 22900,
-    note: "Sold at 7 weeks: 50 at KES 400, 6 at 350, 2 at 400. The sales page dates this 26 October; the diary 21 October." },
+    note: "Sold at 7 weeks: 50 at KSh 400, 6 at 350, 2 at 400. The sales page dates this 26 October; the diary 21 October." },
   { id: "h-2026-10-27-death", date: "2026-10-27", penId: "pen-b", kind: "death", count: 1, toPen: null, amount: null, note: "" },
   { id: "h-2026-10-27-icu", date: "2026-10-27", penId: "pen-b", kind: "moved", count: 2, toPen: "icu", amount: null, note: "Pecked by the others" },
   { id: "h-2026-11-10-cocks", date: "2026-11-10", penId: "pen-b", kind: "moved", count: 50, toPen: "pen-a", amount: null, note: "50 cocks separated for fattening" },
@@ -67,11 +67,11 @@ export const NOTES = [
   N("h-note-2026-11-03", "2026-11-03", "pen-b", "Note", "Started mixing maize germ (jenga) into the feed."),
   N("h-dw-2026-11-10", "2026-11-10", "pen-b", "Deworming", "Dewormer, all birds. Mola Plus. 50 cocks separated into Pen A."),
   N("h-note-2026-11-13", "2026-11-13", "pen-b", "Note", "Egg shells given for calcium. Crushed maize introduced."),
-  { ...N("h-note-first-lot-hens", "2026-09-07", "brooder", "Note", "25 hens from the first lot sold at KES 600 (KES 15,000) in September, day not recorded. The money paid for the first chick mash, Egocin and paraffin. Not counted in this lot's cash."), since: 3 }
+  { ...N("h-note-first-lot-hens", "2026-09-07", "brooder", "Note", "25 hens from the first lot sold at KSh 600 (KSh 15,000) in September, day not recorded. The money paid for the first chick mash, Egocin and paraffin. Not counted in this lot's cash."), since: 3 }
 ];
 
 // Feed bags, dated by when each was opened (Lucy's bag log). Chick mash bags cost
-// KES 3,800. Growers bags before 27 November are priced at 3,400, today's price;
+// KSh 3,800. Growers bags before 27 November are priced at 3,400, today's price;
 // the book doesn't price them one by one.
 const chick = d => ({ id: "h-feed-" + d + "-chick", kind: "buy", date: d, item: "chick", bags: 1, kg: null, cost: 3800, supplier: "" });
 const growers = d => ({ id: "h-feed-" + d + "-growers", kind: "buy", date: d, item: "growers", bags: 1, kg: 50, cost: 3400, supplier: "", note: "Price assumed at 3,400" });
@@ -88,7 +88,7 @@ export const FEED = [
 const M = (id, date, dir, category, amount, note) => ({ id, date, dir, category, amount, note });
 export const MONEY = [
   M("h-money-2026-09-07-meds", "2026-09-07", "out", "Vaccines and medicine", 1000, "Chick start, Egocin, liquid paraffin (the 4,800 bundle less one bag of chick mash)"),
-  M("h-money-2026-09-07-feeders", "2026-09-07", "out", "Equipment", 3000, "6 feeders at KES 500. Date not recorded."),
+  M("h-money-2026-09-07-feeders", "2026-09-07", "out", "Equipment", 3000, "6 feeders at KSh 500. Date not recorded."),
   M("h-money-2026-09-08-charcoal", "2026-09-08", "out", "Other cost", 1100, "Charcoal for the brooder, 1st bag"),
   M("h-money-2026-09-11-amprolium", "2026-09-11", "out", "Vaccines and medicine", 400, "Amprolium, 2 sachets. Date from the diary."),
   M("h-money-2026-09-15-newcastle", "2026-09-15", "out", "Vaccines and medicine", 500, "Newcastle vaccine, 1st dose"),
@@ -111,11 +111,17 @@ const PATCHES = {
     { col: "farm", data: { breed: "Rainbow Rooster (Improved Kienyeji)" } },
     { col: "pens", id: "pen-a", data: { name: "Pen A: cocks for sale" } },
     { col: "pens", id: "pen-b", data: { name: "Pen B: hens and small cocks" } },
-    { col: "flock", id: "h-2026-10-26-sold", data: { note: "Sold at 7 weeks: 50 at KES 400, 6 at 350, 2 at 400. The sales page dates this 26 October; the diary 21 October." } },
+    { col: "flock", id: "h-2026-10-26-sold", data: { note: "Sold at 7 weeks: 50 at KSh 400, 6 at 350, 2 at 400. The sales page dates this 26 October; the diary 21 October." } },
     { col: "health", id: "h-note-brooder-out", data: { name: "Moved out of the brooder at 4 weeks. Mola Plus." } },
     { col: "health", id: "h-note-kales", data: { name: "5 weeks: kales introduced, for variety and nutrition." } },
-    { col: "money", id: "h-money-2026-09-07-feeders", data: { note: "6 feeders at KES 500. Date not recorded." } },
+    { col: "money", id: "h-money-2026-09-07-feeders", data: { note: "6 feeders at KSh 500. Date not recorded." } },
     { col: "money", id: "h-money-2026-09-11-amprolium", data: { note: "Amprolium, 2 sachets. Date from the diary." } }
+  ],
+  4: [   // money written as KSh rather than KES
+    { col: "flock", id: "h-2026-09-08-arrived", data: { note: "Day-old chicks from Kuku Farm: 250 at KSh 115 each, plus 9 free" } },
+    { col: "flock", id: "h-2026-10-26-sold", data: { note: "Sold at 7 weeks: 50 at KSh 400, 6 at 350, 2 at 400. The sales page dates this 26 October; the diary 21 October." } },
+    { col: "health", id: "h-note-first-lot-hens", data: { name: "25 hens from the first lot sold at KSh 600 (KSh 15,000) in September, day not recorded. The money paid for the first chick mash, Egocin and paraffin. Not counted in this lot's cash." } },
+    { col: "money", id: "h-money-2026-09-07-feeders", data: { note: "6 feeders at KSh 500. Date not recorded." } }
   ]
 };
 
@@ -129,7 +135,7 @@ function put(fb, batch, ref, data) { batch.set(ref, { ...data, created: stamp() 
  * version (full writes), field patches (merged) and removals. Settings (checklist,
  * notes, feed rate) are written only the first time, so Lucy's edits survive.
  */
-function addHistory(fb, batch, farm, fromVersion) {
+function addHistory(fb, batch, farm, fromVersion, current = {}) {
   const since = r => Number(r.since) || 2;
   const ref = (col, id) => col === "farm" ? farm : fb.doc(farm, col, id);
   const write = (col, rows, stampIt) => { for (const r of rows) if (since(r) > fromVersion) { const { id, since: _s, ...d } = r; batch.set(ref(col, id), stampIt ? { ...d, created: stamp() } : d); } };
@@ -138,6 +144,7 @@ function addHistory(fb, batch, farm, fromVersion) {
   for (const [v, patches] of Object.entries(PATCHES)) if (Number(v) > fromVersion) for (const p of patches) batch.set(ref(p.col, p.id), p.data, { merge: true });
   const farmData = { historyVersion: HISTORY_VERSION };
   if (fromVersion < 2) farmData.settings = { checklist: DEFAULT_CHECKLIST, notes: FARM_NOTES, mixDays: 5.3 };
+  else if (fromVersion < 4 && typeof current.notes === "string" && current.notes.includes("KES")) farmData.settings = { notes: current.notes.replace(/\bKES\b/g, "KSh") };   // keeps Lucy's edits, only swaps the currency
   batch.set(farm, farmData, { merge: true });
 }
 
@@ -151,9 +158,9 @@ export async function applySeed(fb, db, farmId) {
 }
 
 /** Existing farm at `fromVersion`: bring its history up to date. */
-export async function applyHistory(fb, db, farmId, fromVersion = 0) {
+export async function applyHistory(fb, db, farmId, fromVersion = 0, current = {}) {
   const farm = fb.doc(db, "farms", farmId);
   const batch = fb.writeBatch(db);
-  addHistory(fb, batch, farm, Number(fromVersion) || 0);
+  addHistory(fb, batch, farm, Number(fromVersion) || 0, current);
   await batch.commit();
 }

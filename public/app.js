@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-29.4";
+const APP_VERSION = "2026-11-29.5";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -551,7 +551,7 @@ main.addEventListener("click", async e => {
   if (t.id === "signout") return fb.signOut(auth);
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
-  if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
+  if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0, { notes: settings().notes }); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "share") return shareReport();
   const go = t.closest("[data-go]"); if (go) return goTab(go.dataset.go);
   const dis = t.closest("[data-dismiss]"); if (dis) { fb.setDoc(fb.doc(farmRef, "flags", "dismissed"), { [dis.dataset.dismiss]: true }, { merge: true }).catch(showErr); flash(T.issueFixed); return; }

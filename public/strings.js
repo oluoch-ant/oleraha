@@ -241,7 +241,7 @@ export const T = {
   farmNotes: "Farm notes",
   archived: "No longer in use",
   historyTitle: "Load the farm history",
-  historyBody: "Brings the records up to date from Lucy's written diary: the 259 day-old chicks, every vaccination and treatment, each feed bag, the expenses, the sale of 58, the 5 deaths with their dates, the brooder and ICU pens, the daily schedule and farm notes. Run once; it adds only what is missing.",
+  historyBody: "Brings the records up to date: Lucy's written diary (chicks, vaccinations, feed bags, expenses, sales, deaths, pens, schedule and notes) and small corrections such as money written as KSh. Run once; it adds only what is missing and keeps your edits.",
   oldBrowser: "This phone's browser is too old for the farm book. Update Chrome from the Play Store and open it again.",
   historyBtn: "Load history",
   historyDone: "History loaded",
