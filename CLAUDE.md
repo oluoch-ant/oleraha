@@ -14,6 +14,10 @@ Farm records app for Oleraha, a small Improved Kienyeji poultry farm in Kenya. O
 
 Farm doc: `name`, `historyVersion`, `settings` {startDate, bagKg, bagPrice, maizeKg, mixDays, lowDays, saleDate, eggsOn, checklist (lines; a trailing "(Mon, Wed, Fri)" limits the days), notes}. Subcollections: `pens` (`archived: true` keeps a pen for history only, e.g. the brooder), `flock`, `feed` (kinds `buy`, `check`, and `mix` {growersKg, maizeKg}: once batches are logged, growers and maize stock fall by batches and the mix rate is measured from the log, see `mixStats`), `money`, `eggs`, `health`, `checklist` (one doc per date: item keys from `itemKey(text)` plus `note`, the day's free-text note). `seed.js` holds the farm's history from Lucy's written diary (259 chicks on 8 Sep 2026, vaccinations, every feed bag, expenses, sale of 58, dated deaths, brooder, ICU) with fixed ids. Each record carries `since` (the version that added it; default 2); REMOVED and PATCHES are keyed by version. `applyHistory(fromVersion)` writes only what a farm at that version lacks and touches settings only on first load, so Lucy's edits survive. Setup offers it while `historyVersion` is behind `HISTORY_VERSION`; to ship more history, bump the version and add records with `since`, patches or removals under it. Field names are in the handoff's data model; `mixDays` replaced `daysPerBag` and `maizeKg` replaced `mixKg` once it was settled that the whole bag goes into an 80 kg mix that lasts 6 days.
 
+## Look (restyled 29 Nov 2026, after Anthony's reference)
+
+Deep green header (`renderHeader()`: greeting, date, sync line and a headline card on Today; a light title bar with a context pill and a gear on other tabs), white rounded cards (`.panel`, `.stat.card`), a row of icon tiles, forms inside collapsible `details.panel` cards (`formCard()`), list rows with an icon thumb (`thumb()`), a bottom bar of five tabs (Setup is reached from the avatar or gear; it shows in the side nav on a laptop). Toasts for saves. Dark mode via tokens in index.html.
+
 ## Rules of thumb
 
 - Keep calculations in `calc.js` and add a test when touching them.
