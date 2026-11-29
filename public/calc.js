@@ -138,7 +138,8 @@ export function stockLevel(feed, item, ratePerDay, today) {
   // Once batches are logged (growers and maize only), stock falls by what goes
   // into each batch; before the first logged batch it falls by the daily rate.
   const mixFrom = (item === "growers" || item === "maize") ? (mixes(feed)[0] || {}).date || null : null;
-  const order = { check: 0, buy: 1, mix: 2 };
+  // Same day: a batch is mixed first, then what's left is counted, then any purchase is added.
+  const order = { mix: 0, check: 1, buy: 2 };
   const ev = feed
     .filter(f => f.date && f.date <= today && ((f.item === item && (f.kind === "buy" || f.kind === "check")) || (mixFrom && f.kind === "mix")))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : order[a.kind] - order[b.kind]);

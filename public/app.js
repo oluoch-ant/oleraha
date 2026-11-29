@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-28.6";
+const APP_VERSION = "2026-11-29.1";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 

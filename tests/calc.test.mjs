@@ -162,6 +162,15 @@ test("mixing log: ratio, rate, mix on hand, and stock falls by batches once logg
   // mix on hand: 40 made 25 Nov, 3 days to 28 Nov at 13.3/day → 0
   assert.equal(C.mixLevel(feed, r.mix, TODAY).kg, 0);
   assert.ok(Math.abs(C.mixLevel(feed, r.mix, "2026-11-26").kg - (40 - 40 / 3)) < 1e-9);
+  // Same day: mix first, then the stock check counts what's left, then a purchase
+  const sameDay = [
+    { kind: "buy", item: "growers", date: "2026-11-27", kg: 50 },
+    { kind: "mix", item: "mix", date: "2026-11-27", growersKg: 30, maizeKg: 10 },
+    { kind: "check", item: "growers", date: "2026-11-28", kg: 20 },
+    { kind: "mix", item: "mix", date: "2026-11-28", growersKg: 30, maizeKg: 10 }
+  ];
+  assert.equal(C.stockLevel(sameDay, "growers", rate, "2026-11-28").kg, 20, "a check on the day of a batch is what's left after it");
+  assert.equal(C.stockLevel([...sameDay, { kind: "buy", item: "growers", date: "2026-11-28", kg: 50 }], "growers", rate, "2026-11-28").kg, 70, "and a purchase that day still adds");
   assert.equal(C.mixStats([]), null);
   assert.equal(C.feedRates({ bagKg: 50, maizeKg: 30, mixDays: 6 }, [feed[2]]).measured, false, "one batch gives no rate");
   assert.equal(C.feedLabel(feed[2]), "Mixed 30 kg growers + 10 kg maize = 40 kg");

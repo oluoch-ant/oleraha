@@ -146,7 +146,7 @@ export const T = {
   supplier: "Supplier",
   savePurchase: "Save purchase",
   stockCheck: "Stock check",
-  stockCheckBody: "Weigh or estimate what's left in the open bags. The app resets the count from this.",
+  stockCheckBody: "Weigh or estimate what's left in the open bags after any mixing that day. The app resets the count from this.",
   kgLeft: "Kg left",
   saveCheck: "Save check",
   feedHistory: "Feed history",
