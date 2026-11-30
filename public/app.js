@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-29.5";
+const APP_VERSION = "2026-11-30.1";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -27,6 +27,10 @@ const biggestPen = () => pensInUse().slice().sort((a, b) => C.penCount(b, S.floc
 const pensInUse = () => C.activePens(S.pens);
 const isSunday = () => C.parse(TODAY).getDay() === 0;
 let editingPen = null;
+let editing = null;   // {col, id} of a history entry being edited
+const editRec = col => editing && editing.col === col ? (S[col] || []).find(r => r.id === editing.id) : null;
+const sel = (v, cur) => v === cur ? "selected" : "";
+const optList = (opts, cur) => opts.map(([v, l]) => `<option value="${esc(v)}" ${sel(v, cur)}>${esc(l)}</option>`).join("");
 
 /* ---------- firebase ---------- */
 let app, auth, db, farmRef;
@@ -60,7 +64,7 @@ const tabsEl = document.getElementById("tabs");
 function drawTabs() {
   tabsEl.innerHTML = TAB_KEYS.map(k => `<button data-tab="${k}" class="${k === "setup" ? "setup-tab" : ""}" ${k === tab ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>${T.tabs[k]}</button>`).join("");
 }
-function goTab(k) { tab = k; history.replaceState(null, "", "#" + k); editingPen = null; drawTabs(); render(); window.scrollTo(0, 0); }
+function goTab(k) { tab = k; history.replaceState(null, "", "#" + k); editingPen = null; editing = null; drawTabs(); render(); window.scrollTo(0, 0); }
 tabsEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) goTab(b.dataset.tab); });
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TAB_KEYS.includes(h) && h !== tab) goTab(h); });
 drawTabs();
@@ -138,8 +142,9 @@ const main = document.getElementById("main");
 const hdrEl = document.getElementById("hdr");
 const firstName = () => { const u = S.user; if (!u) return ""; const known = USER_NAMES[String(u.email || "").toLowerCase()]; if (known) return known; const n = (u.displayName || "").trim().split(/\s+/)[0]; return n ? n[0].toUpperCase() + n.slice(1) : ""; };
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${ICON.setup}</svg>`;
+let skipRestore = false;   // set when a form is deliberately replaced (edit started, saved or cancelled)
 function render() {
-  const saved = captureForms();
+  const saved = skipRestore ? { values: {}, open: [] } : captureForms(); skipRestore = false;
   const inApp = !!(S.user && S.ready && S.farm && !S.denied);
   tabsEl.hidden = !inApp;
   renderHeader(inApp);
@@ -289,26 +294,29 @@ function checklistPanel() {
   </section>`;
 }
 
-const penOptions = (sel, extra = "") => extra + pensInUse().map(p => `<option value="${esc(p.id)}" ${sel && p.id === sel.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-const dateInput = (id, name, { future = false } = {}) => `<input type="date" id="${id}" name="${name}" value="${TODAY}" min="${esc(settings().startDate)}" ${future ? "" : `max="${TODAY}"`} required>`;
+const penOptions = (pen, extra = "", curId) => extra + pensInUse().map(p => `<option value="${esc(p.id)}" ${(curId ? p.id === curId : pen && p.id === pen.id) ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+const editBar = (rec, title) => rec ? `<div class="full row"><span class="pill m">${esc(T.editingFn(title))}</span><button type="button" class="btn small ghost" data-cancel-edit>${T.cancel}</button></div>` : "";
+const saveBtn = (rec, label, cls = "") => `<button class="btn full ${cls}">${rec ? T.saveChanges : label}</button>`;
+const dateInput = (id, name, { future = false, value } = {}) => `<input type="date" id="${id}" name="${name}" value="${esc(value || TODAY)}" min="${esc(settings().startDate)}" ${future ? "" : `max="${TODAY}"`} required>`;
 const formCard = (id, title, inner, open = false) => `<details class="panel" id="${id}" ${open ? "open" : ""}><summary class="btn ${open ? "" : "ghost"}">${title}</summary>${inner}</details>`;
 
 function birds() {
-  const st = settings(), hens = C.hensTotal(pensInUse());
+  const st = settings(), hens = C.hensTotal(pensInUse()), rec = editRec("flock");
   const lay = C.layingStats(S.eggs, hens, TODAY);
   const firstLay = C.firstLayDate(pensInUse());
   return `
   <section class="grid">${pensInUse().map(p => { const w = C.ageWeeks(p, TODAY); return `<div class="stat card"><span class="v">${C.penCount(p, S.flock)}</span><span class="l"><b>${esc(p.name)}</b>${w != null ? " · " + T.weeksOldFn(w) : ""}${p.note ? `<br>${esc(p.note)}` : ""}</span></div>`; }).join("") || `<p class="empty">${T.noPens}</p>`}</section>
   ${formCard("f-flock", T.recordChange, `
-    <form data-form="flock">
-      <label>${T.date}${dateInput("fl-date", "date")}</label>
-      <label class="full">${T.pen}<select id="fl-pen" name="penId">${penOptions(biggestPen())}</select></label>
-      <label>${T.whatHappened}<select id="fl-kind" name="kind"><option value="death">${T.kindDeath}</option><option value="sold">${T.kindSold}</option><option value="bought">${T.kindBought}</option><option value="moved">${T.kindMoved}</option></select></label>
-      <label>${T.howMany}<input type="number" id="fl-count" name="count" min="1" inputmode="numeric" required></label>
-      <label>${T.movedTo}<select id="fl-to" name="toPen"><option value="">${T.notMoving}</option>${penOptions()}</select></label>
-      <label>${T.amountIfSold}<input type="number" id="fl-amt" name="amount" min="0" inputmode="numeric"></label>
-      <label class="full">${T.note}<input id="fl-note" name="note" placeholder="${T.notePlaceholder}"></label>
-      <button class="btn full">${T.save}</button>
+    <form data-form="flock" data-id="${rec ? esc(rec.id) : ""}">
+      ${editBar(rec, rec ? `${T.flockKind[rec.kind] || rec.kind}: ${rec.count}` : "")}
+      <label>${T.date}${dateInput("fl-date", "date", { value: rec && rec.date })}</label>
+      <label class="full">${T.pen}<select id="fl-pen" name="penId">${penOptions(biggestPen(), "", rec && rec.penId)}</select></label>
+      <label>${T.whatHappened}<select id="fl-kind" name="kind">${optList([["death", T.kindDeath], ["sold", T.kindSold], ["bought", T.kindBought], ["moved", T.kindMoved]], rec ? rec.kind : "death")}</select></label>
+      <label>${T.howMany}<input type="number" id="fl-count" name="count" min="1" inputmode="numeric" value="${rec ? esc(rec.count) : ""}" required></label>
+      <label>${T.movedTo}<select id="fl-to" name="toPen"><option value="">${T.notMoving}</option>${penOptions(null, "", rec && rec.toPen)}</select></label>
+      <label>${T.amountIfSold}<input type="number" id="fl-amt" name="amount" min="0" inputmode="numeric" value="${rec && rec.amount != null ? esc(rec.amount) : ""}"></label>
+      <label class="full">${T.note}<input id="fl-note" name="note" placeholder="${T.notePlaceholder}" value="${rec ? esc(rec.note || "") : ""}"></label>
+      ${saveBtn(rec, T.save)}
     </form>`, true)}
   <section class="panel">
     <div class="row"><h3>${T.eggs}</h3>${st.eggsOn ? `<span class="pill">${T.laying}</span>` : `<span class="pill m">${T.notLaying}</span>`}</div>
@@ -329,6 +337,7 @@ function birds() {
 
 function feed() {
   const { st, rates, growers, maize, mix, gs, ms } = feedState();
+  const fr = editRec("feed"), recBuy = fr && fr.kind === "buy" ? fr : null, recCheck = fr && fr.kind === "check" ? fr : null;
   const birds = C.totalBirds(S.pens, S.flock) || 1;
   const low = gs === "low" || gs === "out";
   const statCard = (level, status, label, cls) => `<div class="stat card"><span class="v">${n1(level.days)}</span><span class="l">${label}</span>${bar(level, st.mixDays, cls + (status === "low" || status === "out" ? " low" : ""))}<span class="l">${level.kg.toFixed(0)} kg · ${level.days >= 1 ? T.runsOut.toLowerCase() + " " + fmt(C.addDays(TODAY, Math.floor(level.days))) : T.today}</span></div>`;
@@ -341,31 +350,34 @@ function feed() {
   ${mixingPanel(mix, rates, birds)}
   <p class="muted" style="margin:0 4px;font-size:.85rem">${rates.measured ? T.mixByBatches : esc(T.feedExplainFn(st.bagKg, st.maizeKg, st.bagKg + st.maizeKg, st.mixDays, n1(rates.growers), n1(rates.maize), n1(rates.mix), Math.round(rates.mix * 1000 / birds), Math.round(rates.growers * 1000 / birds)))}</p>
   ${formCard("f-buy", T.boughtFeed, `
-    <form data-form="feedbuy">
-      <label>${T.date}${dateInput("fb-date", "date")}</label>
-      <label>${T.feedType}<select id="fb-item" name="item">${Object.entries(C.FEED_ITEMS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
-      <label>${T.bags}<input type="number" id="fb-bags" name="bags" min="0" step="0.5" inputmode="decimal" required></label>
-      <label>${T.totalKg}<input type="number" id="fb-kg" name="kg" min="0" step="0.5" inputmode="decimal" required></label>
-      <label>${T.totalCost}<input type="number" id="fb-cost" name="cost" min="0" value="${st.bagPrice}" inputmode="numeric"></label>
-      <label>${T.supplier}<input id="fb-sup" name="supplier"></label>
-      <label class="full">${T.feedNote}<input id="fb-note" name="note"></label>
-      <button class="btn full">${T.savePurchase}</button>
-    </form>`)}
+    <form data-form="feedbuy" data-id="${recBuy ? esc(recBuy.id) : ""}">
+      ${editBar(recBuy, recBuy ? C.feedLabel(recBuy) : "")}
+      <label>${T.date}${dateInput("fb-date", "date", { value: recBuy && recBuy.date })}</label>
+      <label>${T.feedType}<select id="fb-item" name="item">${optList(Object.entries(C.FEED_ITEMS), recBuy ? recBuy.item : "growers")}</select></label>
+      <label>${T.bags}<input type="number" id="fb-bags" name="bags" min="0" step="0.5" inputmode="decimal" value="${recBuy && recBuy.bags != null ? esc(recBuy.bags) : ""}" required></label>
+      <label>${T.totalKg}<input type="number" id="fb-kg" name="kg" min="0" step="0.5" inputmode="decimal" value="${recBuy && recBuy.kg != null ? esc(recBuy.kg) : ""}" required></label>
+      <label>${T.totalCost}<input type="number" id="fb-cost" name="cost" min="0" value="${recBuy ? (recBuy.cost != null ? esc(recBuy.cost) : "") : st.bagPrice}" inputmode="numeric"></label>
+      <label>${T.supplier}<input id="fb-sup" name="supplier" value="${recBuy ? esc(recBuy.supplier || "") : ""}"></label>
+      <label class="full">${T.feedNote}<input id="fb-note" name="note" value="${recBuy ? esc(recBuy.note || "") : ""}"></label>
+      ${saveBtn(recBuy, T.savePurchase)}
+    </form>`, !!recBuy)}
   ${formCard("f-check", T.stockCheck, `
     <p class="muted" style="margin:0;font-size:.85rem">${T.stockCheckBody}</p>
-    <form data-form="feedcheck">
-      <label>${T.date}${dateInput("fc-date", "date")}</label>
-      <label>${T.feedType}<select id="fc-item" name="item"><option value="growers">${T.growersMash}</option><option value="maize">${T.crushedMaize}</option></select></label>
-      <label>${T.kgLeft}<input type="number" id="fc-kg" name="kg" min="0" step="0.5" inputmode="decimal" required></label>
-      <label class="full">${T.feedNote}<input id="fc-note" name="note"></label>
-      <button class="btn full">${T.saveCheck}</button>
-    </form>`)}
+    <form data-form="feedcheck" data-id="${recCheck ? esc(recCheck.id) : ""}">
+      ${editBar(recCheck, recCheck ? C.feedLabel(recCheck) : "")}
+      <label>${T.date}${dateInput("fc-date", "date", { value: recCheck && recCheck.date })}</label>
+      <label>${T.feedType}<select id="fc-item" name="item">${optList([["growers", T.growersMash], ["maize", T.crushedMaize]], recCheck ? recCheck.item : "growers")}</select></label>
+      <label>${T.kgLeft}<input type="number" id="fc-kg" name="kg" min="0" step="0.5" inputmode="decimal" value="${recCheck && recCheck.kg != null ? esc(recCheck.kg) : ""}" required></label>
+      <label class="full">${T.feedNote}<input id="fc-note" name="note" value="${recCheck ? esc(recCheck.note || "") : ""}"></label>
+      ${saveBtn(recCheck, T.saveCheck)}
+    </form>`, !!recCheck)}
   <section class="panel"><h3>${T.feedHistory}</h3>${listOf(S.feed, "feed", f => ({ t: C.feedLabel(f), s: fmt(f.date), a: f.cost ? KES(f.cost) : "", k: f.kind }))}</section>`;
 }
 
 function mixingPanel(mix, rates, birds) {
   const m = rates.mixStats, last = m && m.last;
-  const defG = last ? Number(last.growersKg) || "" : 30, defM = last ? Number(last.maizeKg) || "" : 10;
+  const fr = editRec("feed"), rec = fr && fr.kind === "mix" ? fr : null;
+  const defG = rec ? Number(rec.growersKg) || "" : last ? Number(last.growersKg) || "" : 30, defM = rec ? Number(rec.maizeKg) || "" : last ? Number(last.maizeKg) || "" : 10;
   return `
   <section class="panel">
     <div class="row"><h3>${T.mixing}</h3>${m ? `<span class="pill">${Math.round(m.growersShare * 100)}% ${T.growersMash.toLowerCase()}</span>` : ""}</div>
@@ -373,21 +385,22 @@ function mixingPanel(mix, rates, birds) {
       ${rates.measured ? `<div style="text-align:right"><div class="stat" style="padding:0;background:none;align-items:flex-end"><span class="v">${n1(rates.mix)} kg</span><span class="l">${T.aDayPerBirdFn(Math.round(rates.mix * 1000 / Math.max(birds, 1)))}</span></div></div>` : ""}</div>
     <p class="muted" style="margin:0;font-size:.85rem">${T.lastMixFn(m.lastKg, fmt(last.date))}. ${rates.measured ? T.batchLastsFn(n1(m.daysPerBatch)) : T.mixNoRate}</p>` : ""}
     ${formCard("f-mix", T.logBatch, `
-    <form data-form="feedmix">
-      <label>${T.date}${dateInput("fm-date", "date")}</label>
+    <form data-form="feedmix" data-id="${rec ? esc(rec.id) : ""}">
+      ${editBar(rec, rec ? C.feedLabel(rec) : "")}
+      <label>${T.date}${dateInput("fm-date", "date", { value: rec && rec.date })}</label>
       <label>${T.mixGrowers}<input type="number" id="fm-growers" name="growersKg" min="0" step="0.5" value="${defG}" inputmode="decimal" required></label>
       <label>${T.mixMaize}<input type="number" id="fm-maize" name="maizeKg" min="0" step="0.5" value="${defM}" inputmode="decimal" required></label>
-      <label class="full">${T.feedNote}<input id="fm-note" name="note"></label>
-      <button class="btn full">${T.saveMix}</button>
-    </form>`, !mix.any).replace('class="panel"', 'class="panel" style="padding:0;box-shadow:none;gap:10px"')}
+      <label class="full">${T.feedNote}<input id="fm-note" name="note" value="${rec ? esc(rec.note || "") : ""}"></label>
+      ${saveBtn(rec, T.saveMix)}
+    </form>`, !mix.any || !!rec).replace('class="panel"', 'class="panel" style="padding:0;box-shadow:none;gap:10px"')}
   </section>`;
 }
 
 function money() {
   const rows = C.moneyRows(S.money, S.feed, S.flock, penName);
   const m = C.totals(rows, r => C.monthKey(r.date) === C.monthKey(TODAY)), all = C.totals(rows);
-  const rep = reportData();
-  const opt = c => `<option>${esc(c)}</option>`;
+  const rep = reportData(), rec = editRec("money");
+  const opt = c => `<option ${sel(c, rec && rec.category)}>${esc(c)}</option>`;
   return `
   ${reportPanel(false)}
   <section class="grid" style="grid-template-columns:1fr 1fr">
@@ -397,18 +410,19 @@ function money() {
     <div class="stat card"><span class="v kes">${rep.money.toRecoverPerBird == null ? "—" : KES(rep.money.toRecoverPerBird)}</span><span class="l">${T.toRecover}</span></div>
   </section>
   ${formCard("f-money", T.addMoney, `
-    <form data-form="money">
-      <label>${T.date}${dateInput("mo-date", "date")}</label>
+    <form data-form="money" data-id="${rec ? esc(rec.id) : ""}">
+      ${editBar(rec, rec ? `${rec.category} ${KES(rec.amount)}` : "")}
+      <label>${T.date}${dateInput("mo-date", "date", { value: rec && rec.date })}</label>
       <label>${T.category}<select id="mo-cat" name="category">
         <optgroup label="${T.groupOut}">${C.MANUAL_COST_CATEGORIES.map(opt).join("")}</optgroup>
         <optgroup label="${T.groupIn}">${C.MANUAL_INCOME_CATEGORIES.map(opt).join("")}</optgroup></select></label>
-      <label>${T.amount}<input type="number" id="mo-amt" name="amount" min="0" inputmode="numeric" required></label>
-      <label class="full">${T.note}<input id="mo-note" name="note"></label>
-      <button class="btn full">${T.save}</button>
+      <label>${T.amount}<input type="number" id="mo-amt" name="amount" min="0" inputmode="numeric" value="${rec && rec.amount != null ? esc(rec.amount) : ""}" required></label>
+      <label class="full">${T.note}<input id="mo-note" name="note" value="${rec ? esc(rec.note || "") : ""}"></label>
+      ${saveBtn(rec, T.save)}
     </form>
     <p class="muted" style="margin:0;font-size:.85rem">${T.autoNote}</p>`, true)}
   <section class="panel"><div class="row"><h3>${T.allEntries}</h3><span class="muted" style="font-size:.85rem">${T.costPerBird}: ${rep.money.costPerBirdRaised == null ? "—" : KES(rep.money.costPerBirdRaised)}</span></div>
-    <div class="list">${rows.length ? rows.slice(0, 200).map(r => `<div class="item">${thumb(r.dir)}<div class="t"><b>${esc(r.category)}</b><span>${fmt(r.date)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="amt ${r.dir}">${r.dir === "in" ? "+" : "−"}${KES(r.amount)}</span>${r.src === "money" ? delBtn("money", r.id, r.category + " " + KES(r.amount)) : ""}</div>`).join("") : `<p class="empty">${T.noEntries}</p>`}</div>
+    <div class="list">${rows.length ? rows.slice(0, 200).map(r => `<div class="item">${thumb(r.dir)}<div class="t"><b>${esc(r.category)}</b><span>${fmt(r.date)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="amt ${r.dir}">${r.dir === "in" ? "+" : "−"}${KES(r.amount)}</span>${r.src === "money" ? `<button class="del" data-editrec="money" data-id="${esc(r.id)}">${T.edit}</button>` + delBtn("money", r.id, r.category + " " + KES(r.amount)) : ""}</div>`).join("") : `<p class="empty">${T.noEntries}</p>`}</div>
   </section>`;
 }
 
@@ -416,7 +430,7 @@ function care() {
   const due = S.health.filter(h => h.status === "due").sort((a, b) => a.date < b.date ? -1 : 1);
   const done = S.health.filter(h => h.status !== "due");
   const notes = settings().notes;
-  const next = due[0];
+  const next = due[0], rec = editRec("health");
   const dailyNotes = Object.entries(S.checklistDocs).filter(([, d]) => d.note).map(([date, d]) => ({ id: "day:" + date, date, kind: "Daily note", name: d.note, penId: "all" }));
   const timeline = [...done, ...dailyNotes];
   return `
@@ -425,14 +439,15 @@ function care() {
   ${issuesPanel()}
   ${checklistPanel()}
   ${formCard("f-health", T.health, `
-    <form data-form="health">
-      <label>${T.date}${dateInput("he-date", "date", { future: true })}</label>
-      <label>${T.pen}<select id="he-pen" name="penId">${penOptions(biggestPen(), `<option value="all">${T.allPens}</option>`)}</select></label>
-      <label>${T.kind}<select id="he-kind" name="kind">${T.kinds.map(k => `<option>${k}</option>`).join("")}</select></label>
-      <label>${T.status}<select id="he-status" name="status"><option value="done">${T.statusDone}</option><option value="due">${T.statusDue}</option></select></label>
-      <label class="full">${T.what}<input id="he-name" name="name" required></label>
-      <button class="btn full">${T.save}</button>
-    </form>`)}
+    <form data-form="health" data-id="${rec ? esc(rec.id) : ""}">
+      ${editBar(rec, rec ? `${rec.kind}: ${rec.name}` : "")}
+      <label>${T.date}${dateInput("he-date", "date", { future: true, value: rec && rec.date })}</label>
+      <label>${T.pen}<select id="he-pen" name="penId">${penOptions(biggestPen(), `<option value="all" ${sel("all", rec && rec.penId)}>${T.allPens}</option>`, rec && rec.penId)}</select></label>
+      <label>${T.kind}<select id="he-kind" name="kind">${T.kinds.map(k => `<option ${sel(k, rec && rec.kind)}>${k}</option>`).join("")}</select></label>
+      <label>${T.status}<select id="he-status" name="status">${optList([["done", T.statusDone], ["due", T.statusDue]], rec ? (rec.status === "due" ? "due" : "done") : "done")}</select></label>
+      <label class="full">${T.what}<input id="he-name" name="name" value="${rec ? esc(rec.name || "") : ""}" required></label>
+      ${saveBtn(rec, T.save)}
+    </form>`, !!rec)}
   ${due.length > 1 ? `<section class="panel"><h3>${T.comingUp}</h3>
     <div class="list">${due.slice(1).map(h => `<div class="item">${thumb(h.kind)}<div class="t"><b>${esc(h.kind)}: ${esc(h.name)}</b><span>${esc(penName(h.penId))} · ${fmt(h.date)}${C.daysBetween(TODAY, h.date) < 0 ? " · " + T.overdue : ""}</span></div><button class="btn small ghost" data-done="${esc(h.id)}">${T.markDone}</button>${delBtn("health", h.id, h.name)}</div>`).join("")}</div>
   </section>` : ""}
@@ -488,7 +503,7 @@ const delBtn = (c, id, title = "") => `<button class="del" data-del="${c}" data-
 function listOf(arr, c, f) {
   const rows = arr.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   if (!rows.length) return `<p class="empty">${T.nothingRecorded}</p>`;
-  return `<div class="list">${rows.slice(0, 100).map(x => { const r = f(x); return `<div class="item">${thumb(r.k)}<div class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div>${r.a ? `<span class="amt">${esc(r.a)}</span>` : ""}${r.nodel ? "" : delBtn(c, x.id, r.t)}</div>`; }).join("")}</div>`;
+  return `<div class="list">${rows.slice(0, 100).map(x => { const r = f(x); return `<div class="item">${thumb(r.k)}<div class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div>${r.a ? `<span class="amt">${esc(r.a)}</span>` : ""}${r.nodel ? "" : `<button class="del" data-editrec="${c}" data-id="${esc(x.id)}">${T.edit}</button>` + delBtn(c, x.id, r.t)}</div>`; }).join("")}</div>`;
 }
 
 /* ---------- business health ---------- */
@@ -563,7 +578,14 @@ main.addEventListener("click", async e => {
     return;
   }
   const ed = t.closest("[data-edit]"); if (ed) { editingPen = ed.dataset.edit; render(); document.getElementById("pe-name").focus(); return; }
-  if (t.closest("[data-cancel-edit]")) { editingPen = null; render(); return; }
+  if (t.closest("[data-cancel-edit]")) { editingPen = null; editing = null; skipRestore = true; render(); return; }
+  const er = t.closest("[data-editrec]");
+  if (er) {
+    editing = { col: er.dataset.editrec, id: er.dataset.id }; skipRestore = true; render();
+    const f = main.querySelector(`form[data-id="${CSS.escape(er.dataset.id)}"]`);
+    if (f) { const d = f.closest("details"); if (d) d.open = true; f.scrollIntoView({ behavior: "smooth", block: "start" }); const first = f.querySelector("input:not([type=date]),select"); if (first) first.focus({ preventScroll: true }); }
+    return;
+  }
   const d = t.closest("[data-del]");
   if (d) {
     if (d.dataset.del === "pens") {
@@ -596,23 +618,26 @@ main.addEventListener("submit", e => {
   if (form.dataset.busy) return; form.dataset.busy = "1"; setTimeout(() => { delete form.dataset.busy; }, 1500);
   const fd = Object.fromEntries(new FormData(form));
   const num = x => x === "" || x == null ? null : Number(x);
+  const editId = form.dataset.id;
+  // Editing an existing entry: update it in place instead of adding a new one.
+  const save = (col, data) => { if (editId && k !== "pen") { update(col, editId, data); editing = null; skipRestore = true; render(); return true; } add(col, data); return false; };
   if (k === "flock") {
     if (fd.kind === "moved" && (!fd.toPen || fd.toPen === fd.penId)) return flash(T.errMove, true);
-    add("flock", { date: fd.date, penId: fd.penId, kind: fd.kind, count: num(fd.count), toPen: fd.kind === "moved" ? fd.toPen : null, amount: (fd.kind === "sold" || fd.kind === "bought") ? num(fd.amount) : null, note: fd.note || "" });
+    if (save("flock", { date: fd.date, penId: fd.penId, kind: fd.kind, count: num(fd.count), toPen: fd.kind === "moved" ? fd.toPen : null, amount: (fd.kind === "sold" || fd.kind === "bought") ? num(fd.amount) : null, note: fd.note || "" })) return;
   } else if (k === "eggs") {
     add("eggs", { date: fd.date, collected: num(fd.collected), broken: num(fd.broken) || 0 });
   } else if (k === "feedbuy") {
-    add("feed", { kind: "buy", date: fd.date, item: fd.item, bags: num(fd.bags), kg: num(fd.kg), cost: num(fd.cost), supplier: fd.supplier || "", note: fd.note || "" });
+    if (save("feed", { kind: "buy", date: fd.date, item: fd.item, bags: num(fd.bags), kg: num(fd.kg), cost: num(fd.cost), supplier: fd.supplier || "", note: fd.note || "" })) return;
   } else if (k === "feedcheck") {
-    add("feed", { kind: "check", date: fd.date, item: fd.item, kg: num(fd.kg), note: fd.note || "" });
+    if (save("feed", { kind: "check", date: fd.date, item: fd.item, kg: num(fd.kg), note: fd.note || "" })) return;
   } else if (k === "feedmix") {
     if (!(num(fd.growersKg) > 0 || num(fd.maizeKg) > 0)) return flash(T.errSave, true);
-    add("feed", { kind: "mix", date: fd.date, item: "mix", growersKg: num(fd.growersKg) || 0, maizeKg: num(fd.maizeKg) || 0, note: fd.note || "" });
+    if (save("feed", { kind: "mix", date: fd.date, item: "mix", growersKg: num(fd.growersKg) || 0, maizeKg: num(fd.maizeKg) || 0, note: fd.note || "" })) return;
   } else if (k === "money") {
     const dir = C.INCOME_CATEGORIES.includes(fd.category) ? "in" : "out";
-    add("money", { date: fd.date, dir, category: fd.category, amount: num(fd.amount), note: fd.note || "" });
+    if (save("money", { date: fd.date, dir, category: fd.category, amount: num(fd.amount), note: fd.note || "" })) return;
   } else if (k === "health") {
-    add("health", { date: fd.date, penId: fd.penId, kind: fd.kind, status: fd.status, name: fd.name });
+    if (save("health", { date: fd.date, penId: fd.penId, kind: fd.kind, status: fd.status, name: fd.name })) return;
   } else if (k === "pen") {
     const data = { name: fd.name, startCount: num(fd.startCount), hens: num(fd.hens) || 0, hatchDate: fd.hatchDate || "", startDate: fd.startDate || TODAY, note: fd.note || "" };
     if (form.dataset.id) { update("pens", form.dataset.id, data); editingPen = null; render(); return; }

@@ -23,7 +23,7 @@ Deep green header (`renderHeader()`: greeting, date, sync line and a headline ca
 - Keep calculations in `calc.js` and add a test when touching them.
 - Keep all user-visible text in `strings.js`.
 - Writes aren't awaited; Firestore queues them offline. Don't block the UI on the network.
-- `render()` replaces `#main` on every snapshot; `captureForms`/`restoreForms` keep what Lucy is typing. Give every input an `id`.
+- `render()` replaces `#main` on every snapshot; `captureForms`/`restoreForms` keep what Lucy is typing. Give every input an `id`. History rows have Edit: `editing = {col, id}` prefills the matching form (`editRec`), the form carries `data-id`, and submit updates in place; `skipRestore` stops typed values leaking into a replaced form.
 - After any change in `public/`, bump `VERSION` in `sw.js` and `APP_VERSION` in `app.js`.
 - Don't add build tooling or a framework unless it clearly pays for itself.
 - The business health report (`report()` in calc.js) sits collapsed at the top of Money, open on Today on Sundays, and shares as text. Anthony reads it weekly. Money is framed as cash in minus cash out, "still to recover per bird alive" and "cost per bird raised" (÷ birds arrived), never as profit: the live flock isn't valued and the first lot's hen sale is a note, not income.

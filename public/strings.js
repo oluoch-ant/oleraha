@@ -218,6 +218,8 @@ export const T = {
   hensFn: n => `${n} hens`,
   hatchedFn: d => `hatched ${d}`,
   edit: "Edit",
+  saveChanges: "Save changes",
+  editingFn: what => `Editing: ${what}`,
   cancel: "Cancel",
   penName: "Pen name",
   birdsAtStart: "Birds at start",
