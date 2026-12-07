@@ -21,8 +21,9 @@ const FARM = "oleraha", TZ = "Africa/Nairobi";
 const args = process.argv.slice(2);
 const flag = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const DRY = args.includes("--dry-run");
+const TEST = args.includes("--test");   // send "reminders are working" to every registered phone
 const LATE_MIN = 30;             // remind this long after a timed job's time
-const MORNING = 7 * 60, EVENING = 18 * 60, SUNDAY = 8 * 60;
+const MORNING = 7 * 60, NOON = 12 * 60, EVENING = 18 * 60, SUNDAY = 8 * 60;   // morning and Sunday messages only go out before noon
 
 const now = new Date();
 const nairobi = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" }).formatToParts(now);
@@ -52,7 +53,8 @@ const sent = (flagsDoc.exists ? flagsDoc.data() : {})[today] || {};
 const messages = [];   // {key, title, body, to: "all" | email}
 
 // Morning: what needs doing
-if (minutes >= MORNING && !sent.morning) {
+if (TEST) messages.push({ key: "test-" + Date.now(), title: "Reminders are working", body: "This phone will get the farm's reminders: what needs doing at 7am, jobs still open, and the week's summary on Sunday.", to: "all" });
+if (minutes >= MORNING && minutes < NOON && !sent.morning) {
   const lines = [];
   const rates = C.feedRates(settings, feed);
   for (const item of ["growers", "maize"]) {
@@ -87,7 +89,7 @@ if (minutes >= EVENING && !sent.evening) {
 }
 
 // Sunday: the week's headline
-if (dow === 0 && minutes >= SUNDAY && !sent.sunday) {
+if (dow === 0 && minutes >= SUNDAY && minutes < NOON && !sent.sunday) {
   const checklistDocs = {};
   for (let i = 0; i < 7; i++) { const d = C.addDays(today, -i); const doc = await farm.collection("checklist").doc(d).get(); if (doc.exists) checklistDocs[d] = doc.data(); }
   const r = C.report({ settings, pens, flock, feed, money, eggs, health, checklistDocs }, today, penName);

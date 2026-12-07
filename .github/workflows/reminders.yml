@@ -13,6 +13,10 @@ on:
         description: "Work out the messages but send nothing"
         type: boolean
         default: false
+      test:
+        description: "Send a 'reminders are working' message to every registered phone"
+        type: boolean
+        default: false
 
 concurrency:
   group: reminders
@@ -37,7 +41,7 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then echo "No reminders key in the repository secrets yet; nothing sent."; exit 0; fi
           printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
-          node scripts/reminders.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+          node scripts/reminders.mjs ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.test && '--test' || '' }}
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
