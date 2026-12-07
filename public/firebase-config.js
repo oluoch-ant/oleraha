@@ -25,3 +25,8 @@ export const USER_NAMES = {
   "oluoch@gmail.com": "Anthony",
   "luciarapendaoluoch@gmail.com": "Lucia"
 };
+
+// Web Push certificate (public key) for reminders. Firebase console → Project
+// settings → Cloud Messaging → Web Push certificates → Generate key pair.
+// Leave empty and the Reminders switch stays hidden.
+export const VAPID_KEY = "";

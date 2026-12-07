@@ -1,0 +1,43 @@
+# Sends the farm's reminder notifications (scripts/reminders.mjs) every half hour.
+# Needs the repository secret FIREBASE_SERVICE_ACCOUNT_REMINDERS: a Firebase
+# Admin SDK service account key (Project settings → Service accounts → Generate
+# new private key). It reads the records and sends through Cloud Messaging.
+name: Reminders
+
+on:
+  schedule:
+    - cron: "5,35 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Work out the messages but send nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    if: ${{ vars.REMINDERS_PAUSED != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Send reminders
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_REMINDERS }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GCLOUD_PROJECT: oleraha-poultry
+        run: |
+          if [ -z "$KEY" ]; then echo "No reminders key in the repository secrets yet; nothing sent."; exit 0; fi
+          printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
+          node scripts/reminders.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

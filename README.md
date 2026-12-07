@@ -52,6 +52,15 @@ npx firebase deploy --only firestore:rules
 
 The run shows under the repository's **Actions** tab. After a deploy that changes `seed.js`, open the app and press **Setup → Load history** if it's offered.
 
+## Reminders (push notifications)
+
+Phones that press **Setup → Turn on reminders on this phone** get a notification at 7am with what needs doing, half an hour after a timed checklist job that's still unticked, at 6pm if jobs are still open, and the week's headline on Sunday morning. Two one-off steps make it work:
+
+1. **Web Push key.** Firebase console → Project settings → **Cloud Messaging** → *Web Push certificates* → **Generate key pair**. Paste the key into `VAPID_KEY` in `public/firebase-config.js` (it isn't secret) and push. The Reminders switch appears in Setup once it's there.
+2. **Sending key.** Firebase console → Project settings → **Service accounts** → **Generate new private key**. It downloads a JSON file. In GitHub: repository **Settings → Secrets and variables → Actions → New repository secret**, name `FIREBASE_SERVICE_ACCOUNT_REMINDERS`, value: the whole contents of that file. Then delete the file from the laptop. Until this secret exists the job runs and does nothing.
+
+The job is `.github/workflows/reminders.yml`, every half hour, running `scripts/reminders.mjs`. To pause it, add a repository variable `REMINDERS_PAUSED` = `true`. To test what it would send: Actions → Reminders → Run workflow with *dry run* ticked. Locally: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-oleraha node scripts/reminders.mjs --dry-run --at 07:05`.
+
 ## Letting someone else in
 
 Only the Gmail addresses listed in `firestore.rules` can read or write. Add an address to the list there, then run:

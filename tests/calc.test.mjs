@@ -213,3 +213,13 @@ test("things to check: contradictions, overdrawn pens, duplicates, future done, 
   ] };
   assert.deepEqual(C.findIssues(clean, TODAY, penName), []);
 });
+
+test("checklist times are read from the start of the line", () => {
+  assert.equal(C.itemTime("8am: growers mash mix in all pens"), 8 * 60);
+  assert.equal(C.itemTime("2pm: kales, about 5 to 8 kg"), 14 * 60);
+  assert.equal(C.itemTime("4:30pm feed"), 16 * 60 + 30);
+  assert.equal(C.itemTime("14:00 feed"), 14 * 60);
+  assert.equal(C.itemTime("12am water"), 0);
+  assert.equal(C.itemTime("Fresh water in all pens"), null);
+  assert.equal(C.itemTime("2 bags of maize"), null);
+});

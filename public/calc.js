@@ -42,6 +42,15 @@ export function parseChecklistLine(line) {
   const days = m[2].split(/[,\s/]+/).map(w => DAY_NAMES.indexOf(w.slice(0, 3).toLowerCase())).filter(d => d >= 0);
   return days.length ? { text: m[1].trim(), days, label: m[2].trim() } : { text: String(line).trim(), days: null };
 }
+/** Time of day a checklist line names, as minutes after midnight ("8am: …", "2:30pm …", "14:00 …"), or null. */
+export function itemTime(text) {
+  const m = String(text).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+  if (!m) return null;
+  let h = Number(m[1]); const min = Number(m[2] || 0), ap = (m[3] || "").toLowerCase();
+  if (!ap && !m[2]) return null;               // a bare number like "2 bags" is not a time
+  if (ap === "pm" && h < 12) h += 12; if (ap === "am" && h === 12) h = 0;
+  return h > 23 || min > 59 ? null : h * 60 + min;
+}
 /** Stable key for a checklist item, so ticks survive small edits to the list order. */
 export function itemKey(text) { let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "i" + h.toString(36); }
 /** The checklist items that apply on a given date. */

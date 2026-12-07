@@ -4,9 +4,9 @@ import * as C from "./calc.js";
 import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
-import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES } from "./firebase-config.js";
+import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-11-30.1";
+const APP_VERSION = "2026-12-07.1";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -28,6 +28,8 @@ const pensInUse = () => C.activePens(S.pens);
 const isSunday = () => C.parse(TODAY).getDay() === 0;
 let editingPen = null;
 let editing = null;   // {col, id} of a history entry being edited
+let pushToken = null;   // this device's reminder token, once known
+let swReg = null;
 const editRec = col => editing && editing.col === col ? (S[col] || []).find(r => r.id === editing.id) : null;
 const sel = (v, cur) => v === cur ? "selected" : "";
 const optList = (opts, cur) => opts.map(([v, l]) => `<option value="${esc(v)}" ${sel(v, cur)}>${esc(l)}</option>`).join("");
@@ -492,6 +494,9 @@ function setup() {
     <p class="muted" style="margin:0">${T.backupBody}</p>
     <button class="btn ghost" id="backup">${T.backupBtn}</button>
   </section>
+  ${VAPID_KEY ? `<section class="panel"><h3>${T.reminders}</h3><p class="muted" style="margin:0;font-size:.9rem">${T.remindersBody}</p>
+    ${pushToken ? `<p class="alert ok" style="margin:0">${T.remindersActive}</p><button class="btn ghost" id="push-off">${T.remindersOff}</button>` : `<button class="btn" id="push-on">${T.remindersOn}</button>`}
+  </section>` : ""}
   <section class="panel"><h3>${T.install}</h3><p class="muted" style="margin:0">${T.installBody}</p></section>
   <section class="panel"><h3>${T.account}</h3>
     <div class="row"><span class="muted">${esc(T.signedInAsFn(S.user.email))}</span><button class="btn small ghost" id="signout">${T.signOut}</button></div>
@@ -566,6 +571,8 @@ main.addEventListener("click", async e => {
   if (t.id === "signout") return fb.signOut(auth);
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
+  if (t.id === "push-on") return enablePush(t);
+  if (t.id === "push-off") return disablePush(t);
   if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0, { notes: settings().notes }); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "share") return shareReport();
   const go = t.closest("[data-go]"); if (go) return goTab(go.dataset.go);
@@ -703,12 +710,52 @@ addEventListener("focus", checkDay); document.addEventListener("visibilitychange
 // Service worker: offline app shell and update notice.
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").then(reg => {
+    swReg = reg; checkPush();
     reg.addEventListener("updatefound", () => {
       const nw = reg.installing; if (!nw || !navigator.serviceWorker.controller) return;
       nw.addEventListener("statechange", () => { if (nw.state === "activated") showUpdateToast(); });
     });
   }).catch(err => console.warn("Service worker not registered", err));
 }
+/* ---------- reminders (web push through Firebase Cloud Messaging) ---------- */
+async function messaging() {
+  if (!VAPID_KEY || !swReg || !(await fb.messagingSupported())) return null;
+  return fb.getMessaging(app);
+}
+// If this phone already allowed notifications, pick up its token quietly so Setup shows the right state.
+async function checkPush() {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const m = await messaging(); if (!m) return;
+    pushToken = await fb.getToken(m, { vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
+    if (pushToken && S.user && farmRef) fb.setDoc(fb.doc(farmRef, "devices", pushToken), { email: S.user.email || "", name: firstName(), lastSeen: TODAY, agent: navigator.userAgent.slice(0, 120) }, { merge: true }).catch(() => {});
+    if (tab === "setup") render();
+  } catch (e) { console.warn("push check", e); }
+}
+async function enablePush(btn) {
+  btn.disabled = true;
+  try {
+    if (!("Notification" in window)) return flash(T.remindersUnsupported, true);
+    const m = await messaging(); if (!m) return flash(T.remindersUnsupported, true);
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") return flash(T.remindersDenied, true);
+    const token = await fb.getToken(m, { vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
+    if (!token) return flash(T.remindersFailed, true);
+    await fb.setDoc(fb.doc(farmRef, "devices", token), { email: S.user.email || "", name: firstName(), created: new Date().toISOString(), lastSeen: TODAY, agent: navigator.userAgent.slice(0, 120) }, { merge: true });
+    pushToken = token; flash(T.remindersSaved); render();
+  } catch (e) { console.error(e); flash(T.remindersFailed, true); }
+  finally { btn.disabled = false; }
+}
+async function disablePush(btn) {
+  btn.disabled = true;
+  try {
+    const m = await messaging();
+    if (pushToken) await fb.deleteDoc(fb.doc(farmRef, "devices", pushToken)).catch(() => {});
+    if (m) await fb.deleteToken(m).catch(() => {});
+    pushToken = null; flash(T.remindersRemoved); render();
+  } finally { btn.disabled = false; }
+}
+
 function showUpdateToast() {
   if (document.querySelector(".toast")) return;
   const t = document.createElement("div"); t.className = "toast";

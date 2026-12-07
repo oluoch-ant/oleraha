@@ -12,3 +12,4 @@ export {
   query, where, orderBy, limit, documentId,
   serverTimestamp
 } from "firebase/firestore";
+export { getMessaging, getToken, deleteToken, isSupported as messagingSupported } from "firebase/messaging";
