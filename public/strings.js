@@ -265,6 +265,8 @@ export const T = {
   // farm summary written by Claude
   insight: {
     title: "How the farm is doing",
+    show: "Farm summary",
+    hide: "Hide",
     body: "A short reading of the records, written for you by Claude. The figures above are the source; this is a reading of them.",
     none: "No summary yet. Ask for one, or wait for Sunday morning.",
     writtenFn: (d, why) => `Written ${d}${why === "sunday" ? " · weekly" : ""}`,

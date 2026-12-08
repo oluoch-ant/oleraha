@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-12-08.3";
+const APP_VERSION = "2026-12-08.4";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -534,14 +534,17 @@ function listOf(arr, c, f) {
 }
 
 /* ---------- farm summary (Claude) ---------- */
+let showInsight = false;   // the summary stays hidden behind its button until asked for
 function insightPanel() {
   const I = T.insight, latest = S.insights[0], f = S.insightFlag;
   const pending = f.requested && (!f.lastRun || f.requested > f.lastRun);
+  if (!showInsight) return `<section class="panel" style="padding-top:0"><div class="row"><button class="btn ghost" id="show-insight" style="width:100%">${I.show}</button></div></section>`;
   const para = t => String(t).split(/\n+/).map(l => /^(How it's going|What changed this week|Watch|Suggestions)$/i.test(l.trim()) ? `<h3 style="margin-top:10px">${esc(l)}</h3>` : `<p style="margin:0 0 6px;font-size:.95rem;line-height:1.5">${esc(l)}</p>`).join("");
   return `<section class="panel"><div class="row"><h3>${I.title}</h3>${latest ? `<span class="muted" style="font-size:.78rem">${I.writtenFn(fmt(latest.date), latest.why)}</span>` : ""}</div>
     ${latest ? `<div>${para(latest.text)}</div>` : `<p class="empty">${I.none}</p>`}
     <p class="muted" style="font-size:.8rem;margin:0">${I.body}</p>
     ${pending ? `<p class="alert warn" style="margin:0">${I.pending}</p>` : `<button class="btn ghost" id="ask-insight">${I.ask}</button>`}
+    <div class="row" style="justify-content:flex-end"><button class="btn link" id="hide-insight">${I.hide}</button></div>
   </section>`;
 }
 
@@ -606,6 +609,8 @@ main.addEventListener("click", async e => {
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
   if (t.id === "push-on") return enablePush(t);
+  if (t.id === "show-insight") { showInsight = true; buzz(); render(); return; }
+  if (t.id === "hide-insight") { showInsight = false; render(); return; }
   if (t.id === "ask-insight") { t.disabled = true; fb.setDoc(fb.doc(farmRef, "flags", "insight"), { requested: new Date().toISOString(), requestedBy: S.user.email || "" }, { merge: true }).catch(showErr); flash(T.insight.requested); buzz(); return; }
   if (t.id === "push-off") return disablePush(t);
   if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0, { notes: settings().notes }); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
