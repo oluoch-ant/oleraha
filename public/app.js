@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-12-08.1";
+const APP_VERSION = "2026-12-08.2";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -15,6 +15,7 @@ const KES = n => "KSh " + Math.round(n || 0).toLocaleString("en-KE");
 const KES2 = n => "KSh " + (Number(n) || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = s => s ? C.parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const fmtShort = s => s ? C.parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
 const n1 = x => (Math.round(x * 10) / 10).toFixed(1);
 let TODAY = C.iso(new Date());
 
@@ -64,9 +65,10 @@ const TAB_KEYS = ["home", "birds", "feed", "money", "care", "setup"];
 let tab = TAB_KEYS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
 const tabsEl = document.getElementById("tabs");
 function drawTabs() {
-  tabsEl.innerHTML = TAB_KEYS.map(k => `<button data-tab="${k}" class="${k === "setup" ? "setup-tab" : ""}" ${k === tab ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>${T.tabs[k]}</button>`).join("");
+  const sym = { home: "i-home", birds: "i-bird", feed: "i-feed", money: "i-money", care: "i-care", setup: "i-setup" };
+  tabsEl.innerHTML = TAB_KEYS.map(k => `<button data-tab="${k}" class="${k === "setup" ? "setup-tab" : ""}" ${k === tab ? 'aria-current="page"' : ""}><svg aria-hidden="true"><use href="#${sym[k]}"/></svg>${T.tabs[k]}</button>`).join("");
 }
-function goTab(k) { tab = k; history.replaceState(null, "", "#" + k); editingPen = null; editing = null; drawTabs(); render(); window.scrollTo(0, 0); }
+function goTab(k) { tab = k; history.replaceState(null, "", "#" + k); editingPen = null; editing = null; if (k === "home") countedHome = false; drawTabs(); render(); window.scrollTo(0, 0); }
 tabsEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) goTab(b.dataset.tab); });
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TAB_KEYS.includes(h) && h !== tab) goTab(h); });
 drawTabs();
@@ -91,9 +93,23 @@ function flash(msg, bad) {
 function showErr(e) { console.error(e); flash(e && e.code === "resource-exhausted" ? T.errQuota : T.errSave, true); }
 addEventListener("online", showSync); addEventListener("offline", showSync);
 
+/* ---------- motion and haptics ---------- */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const buzz = (ms = 12) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
+let countedHome = false;
+function countUp() {
+  if (reduced || countedHome) return;
+  document.querySelectorAll(".count[data-n]").forEach(el => {
+    const n = Number(el.dataset.n) || 0, t0 = performance.now(), dur = 650;
+    const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(n * e); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+  countedHome = true;
+}
+
 /* ---------- writes (fire and show; Firestore queues them offline) ---------- */
 const col = name => fb.collection(farmRef, name);
-function add(name, data) { fb.addDoc(col(name), { ...data, created: new Date().toISOString() }).catch(showErr); flash(navigator.onLine ? T.flashSaved : T.savedHere); }
+function add(name, data) { fb.addDoc(col(name), { ...data, created: new Date().toISOString() }).catch(showErr); flash(navigator.onLine ? T.flashSaved : T.savedHere); buzz(); }
 function update(name, id, data) { fb.updateDoc(fb.doc(farmRef, name, id), data).catch(showErr); flash(T.flashSaved); }
 function del(name, id) { fb.deleteDoc(fb.doc(farmRef, name, id)).catch(showErr); flash(T.flashDeleted); }
 
@@ -157,31 +173,35 @@ function render() {
   else if (S.farm === null) main.innerHTML = S.fromCache ? `<div class="panel"><p class="empty">${T.cantReach}</p></div>` : seedScreen();
   else main.innerHTML = { home, birds, feed, money, care, setup }[tab]();
   restoreForms(saved);
+  if (inApp && tab === "home") countUp();
 }
 function renderHeader(inApp) {
-  const dateLine = C.parse(TODAY).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const dateLine = C.parse(TODAY).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const sync = `<span id="sync" class="sync"></span>`;
-  if (!inApp) {
-    hdrEl.className = "hdr";
-    hdrEl.innerHTML = `<div class="top"><div><div class="hello">${T.appName}</div><div class="sub">${T.appSub} · ${dateLine}</div></div></div>`;
-    return;
-  }
+  const brand = `<div class="brand"><img src="icons/icon-192.png" alt="">${T.appName.split(" ")[0]}</div>`;
+  hdrEl.className = "hdr";
+  if (!inApp) { hdrEl.innerHTML = `<div class="top">${brand}</div><div class="sub">${T.appSub} · ${dateLine}</div>`; return; }
+  const who = `<button class="${tab === "setup" ? "gear" : "avatar"}" data-go="setup" aria-label="${T.tabs.setup}">${tab === "setup" ? GEAR : esc((firstName() || String(S.user.email || "?"))[0].toUpperCase())}</button>`;
   if (tab === "home") {
-    const { st, growers, maize, gs } = feedState();
+    const { st, growers, maize, gs, ms, mix, rates } = feedState();
     const birds = C.totalBirds(S.pens, S.flock);
-    const low = gs === "low" || gs === "out";
-    hdrEl.className = "hdr";
-    hdrEl.innerHTML = `<div class="top"><div><div class="hello">${esc(T.helloFn(firstName()))}</div><div class="sub">${dateLine} · ${sync}</div></div><button class="avatar" data-go="setup" aria-label="${T.tabs.setup}">${esc((firstName() || String(S.user.email || "?"))[0].toUpperCase())}</button></div>
-      <div class="headline">
-        <div class="row"><div><div class="big">${birds}</div><div class="l">${T.birdsOnFarm}</div></div>
-          <div style="text-align:right"><div class="big" style="font-size:1.5rem">${growers.any ? n1(growers.days) : "—"} <span style="font-size:.9rem;font-weight:500">${T.daysWord}</span></div><div class="l">${T.ofGrowersLeft}</div></div></div>
-        ${bar(growers, st.mixDays, low ? "low" : "")}
-        <div class="l">${growers.any ? (low ? T.buyByFn(buyBy(growers)) + " · " : "") + T.kgGrowersFn(growers.kg.toFixed(0)) + (maize.any ? " · " + T.kgMaizeFn(maize.kg.toFixed(0)) : "") : T.noFeedYet}</div>
+    const next = S.health.filter(h => h.status === "due" && h.date).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+    const feedLine = (level, status) => !level.any ? T.notRecorded : `${level.kg.toFixed(0)} kg · ${status === "out" ? T.runOutShort : status === "low" ? T.buyByFn(fmtShort(C.addDays(TODAY, Math.max(0, Math.floor(level.days) - 1)))) : T.daysFn(n1(level.days))}`;
+    hdrEl.innerHTML = `<div class="top">${brand}${who}</div>
+      <div class="greet">${esc(T.greetingFn(new Date().getHours(), firstName()))}</div>
+      <div class="sub">${dateLine} · ${sync}</div>
+      <div class="ledger">
+        <div class="row"><div><div class="big count" data-n="${birds}">${birds}</div><div class="l">${T.birdsOnFarm}</div></div>
+          <div style="text-align:right"><div class="big" style="font-size:1.9rem">${growers.any ? n1(growers.days) : "—"}</div><div class="l">${T.daysOfGrowers}</div></div></div>
+        <div class="gold"></div>
+        <div class="line"><span>${T.growersMash}</span><span>${feedLine(growers, gs)}</span></div>
+        <div class="line"><span>${T.crushedMaize}</span><span>${feedLine(maize, ms)}</span></div>
+        ${mix.any && rates.measured ? `<div class="line"><span>${T.mixOnHand}</span><span>${mix.kg.toFixed(0)} kg · ${T.daysFn(n1(mix.days))}</span></div>` : ""}
+        ${next ? `<div class="line"><span>${T.nextShort}: ${esc(next.name)}</span><span>${esc(penName(next.penId)).replace(/:.*$/, "")} · ${T.inDaysFn(C.daysBetween(TODAY, next.date))}</span></div>` : ""}
       </div>`;
   } else {
-    hdrEl.className = "hdr light";
-    const pills = { birds: `<span class="pill">${T.birdsFn(C.totalBirds(S.pens, S.flock))}</span>`, feed: feedState().rates.measured ? `<span class="pill m">${T.mixByBatchesPill}</span>` : "", money: "", care: issues().length ? `<span class="pill r">${T.issuesCountFn(issues().length)}</span>` : "", setup: "" };
-    hdrEl.innerHTML = `<div class="top"><div><div class="hello">${T.tabs[tab]}</div><div class="sub">${sync}</div></div><div class="row" style="gap:8px">${pills[tab] || ""}${tab === "setup" ? "" : `<button class="gear" data-go="setup" aria-label="${T.tabs.setup}">${GEAR}</button>`}</div></div>`;
+    const subs = { birds: T.birdsFn(C.totalBirds(S.pens, S.flock)), feed: feedState().rates.measured ? T.mixByBatchesPill : "", money: C.parse(TODAY).toLocaleDateString("en-GB", { month: "long" }) + " · " + T.report.weekOf(fmtShort(TODAY)), care: issues().length ? T.issuesCountFn(issues().length) : "", setup: "" };
+    hdrEl.innerHTML = `<div class="top">${brand}${who}</div><div class="title">${T.tabs[tab]}</div><div class="sub">${[subs[tab], ""].filter(Boolean).join(" · ")}${subs[tab] ? " · " : ""}${sync}</div>`;
   }
   showSync();
 }
@@ -203,7 +223,7 @@ function restoreForms(saved) {
   if (saved.focus) { const el = document.getElementById(saved.focus); if (el && el.closest("form")) { el.focus({ preventScroll: true }); if (saved.sel && "setSelectionRange" in el) { try { el.setSelectionRange(saved.sel[0], saved.sel[1]); } catch (e) { /* number inputs */ } } } }
 }
 
-const LOGO = `<img class="logo" src="icons/icon-192.png" width="72" height="72" alt="" style="border-radius:16px">`;
+const LOGO = `<img class="logo" src="icons/icon-192.png" width="84" height="84" alt="">`;
 const GOOGLE = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.7-2.1 15.6-5.7l-7.6-5.9c-2.1 1.4-4.8 2.3-8 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>`;
 
 function configScreen() {
@@ -231,9 +251,8 @@ function feedState() {
 }
 const bar = (level, days, cls) => `<div class="feedbar ${cls}"><i style="width:${Math.min(100, level.days / Math.max(days, 1) * 100)}%"></i></div>`;
 const buyBy = level => fmt(C.addDays(TODAY, Math.max(0, Math.floor(level.days) - 1)));
-const TILE_ICON = { birds: "🐔", feed: "🌾", money: "💵", care: "💊" };
-const THUMB = { death: ["r", "🪦"], sold: ["", "💵"], bought: ["", "🐣"], moved: ["b", "↔️"], Vaccination: ["b", "💉"], Deworming: ["a", "💊"], Treatment: ["a", "🩹"], Note: ["", "📝"], "Daily note": ["", "📝"], buy: ["a", "🌾"], check: ["b", "⚖️"], mix: ["a", "🥣"], in: ["", "💵"], out: ["r", "🧾"] };
-const thumb = k => { const [cls, ic] = THUMB[k] || ["", "•"]; return `<span class="thumb ${cls}">${ic}</span>`; };
+const THUMB = { death: ["r", "i-leaf"], sold: ["", "i-coin"], bought: ["", "i-bird"], moved: ["b", "i-move"], Vaccination: ["b", "i-syringe"], Deworming: ["a", "i-pill"], Treatment: ["a", "i-pill"], Note: ["", "i-note"], "Daily note": ["", "i-note"], buy: ["a", "i-bag"], check: ["b", "i-scale"], mix: ["a", "i-bowl"], in: ["", "i-coin"], out: ["", "i-money"], egg: ["a", "i-egg"] };
+const thumb = k => { const [cls, ic] = THUMB[k] || ["", "i-note"]; return `<span class="thumb ${cls}"><svg aria-hidden="true"><use href="#${ic}"/></svg></span>`; };
 
 function home() {
   const { st, growers, maize, mix, rates, gs, ms } = feedState();
@@ -252,14 +271,13 @@ function home() {
   if (!alerts.length) alerts.push(["ok", T.nothingUrgent]);
   const sale = st.saleDate ? C.daysBetween(TODAY, st.saleDate) : null;
   return `
-  ${alerts.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join("")}
+  <div class="alerts">${alerts.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join("")}</div>
   ${issuesPanel()}
-  <div class="tiles">${["birds", "feed", "money", "care"].map(k => `<button class="tile" data-go="${k}"><span class="ic">${TILE_ICON[k]}</span>${T.tabs[k]}</button>`).join("")}</div>
   ${checklistPanel()}
-  <section class="grid">
+  <section class="panel"><h3>${T.pens}</h3><div class="grid">
     ${pensInUse().map(p => { const w = C.ageWeeks(p, TODAY); return `<div class="stat card"><span class="v">${C.penCount(p, S.flock)}</span><span class="l">${esc(p.name)}${w != null ? " · " + T.wksFn(w) : ""}</span></div>`; }).join("")}
     <div class="stat card"><span class="v num" style="font-size:1.2rem">${sale == null ? T.notSet : sale < 0 ? T.passed : T.daysFn(sale)}</span><span class="l">${T.toSale}${st.saleDate ? " · " + fmt(st.saleDate) : ""}</span></div>
-  </section>
+  </div></section>
   <section class="panel">
     <div class="row"><h3>${T.monthMoneyFn(C.parse(TODAY).toLocaleDateString("en-GB", { month: "long" }))}</h3><button class="btn small ghost" data-go="money">${T.openMoney}</button></div>
     <div class="grid">
@@ -278,8 +296,8 @@ function issuesPanel() {
   if (!list.length) return "";
   return `<section class="panel"><div class="row"><h3>${T.issuesTitle}</h3><span class="pill r">${list.length}</span></div>
     <p class="muted" style="margin:0;font-size:.85rem">${T.issuesBody}</p>
-    ${list.map(i => `<div class="alert ${i.severity}" style="flex-direction:column;align-items:stretch;gap:8px"><div>${esc(i.text)}</div>
-      <div class="row" style="justify-content:flex-start">${i.action ? `<button class="btn small" data-fix="${esc(i.action.type)}" data-col="${esc(i.action.col)}" data-id="${esc(i.action.id)}" data-json='${esc(JSON.stringify(i.action.data || {}))}'>${esc(i.action.label)}</button>` : ""}<button class="btn small ghost" data-dismiss="${esc(i.id)}">${T.itsRight}</button></div></div>`).join("")}
+    ${list.map(i => `<div class="issue"><div class="alert ${i.severity}">${esc(i.text)}</div>
+      <div class="row">${i.action ? `<button class="btn small" data-fix="${esc(i.action.type)}" data-col="${esc(i.action.col)}" data-id="${esc(i.action.id)}" data-json='${esc(JSON.stringify(i.action.data || {}))}'>${esc(i.action.label)}</button>` : ""}<button class="btn small ghost" data-dismiss="${esc(i.id)}">${T.itsRight}</button></div></div>`).join("")}
   </section>`;
 }
 
@@ -287,8 +305,9 @@ function checklistPanel() {
   const items = C.checklistFor(settings(), TODAY);
   const done = S.checklist[TODAY] || {};
   const n = items.filter(i => done[i.key]).length;
-  return `<section class="panel"><div class="row"><h3>${T.checklist}</h3><span class="pill">${T.checklistDoneFn(n, items.length)}</span></div>
-    ${items.map(i => `<label class="chk ${done[i.key] ? "done" : ""}"><input type="checkbox" id="chk-${i.key}" data-chk="${i.key}" ${done[i.key] ? "checked" : ""}>${esc(i.text)}${i.label ? ` <span class="pill m">${esc(i.label)}</span>` : ""}</label>`).join("")}
+  const timeOf = text => { const t = C.itemTime(text); if (t == null) return ["", text]; const h = Math.floor(t / 60), m = t % 60; const lbl = `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; return [lbl, text.replace(/^\d{1,2}(:\d{2})?\s*(am|pm)?\s*:?\s*/i, "")]; };
+  return `<section class="panel"><div class="row"><h3>${T.checklist} · ${T.checklistDoneFn(n, items.length)}</h3></div>
+    <div class="list">${items.map(i => { const [time, text] = timeOf(i.text); return `<label class="chk ${done[i.key] ? "done" : ""}"><input type="checkbox" id="chk-${i.key}" data-chk="${i.key}" ${done[i.key] ? "checked" : ""}><span class="box"><svg aria-hidden="true"><use href="#i-check"/></svg></span><span class="txt">${esc(text.charAt(0).toUpperCase() + text.slice(1))}${i.label ? ` <span class="pill m">${esc(i.label)}</span>` : ""}</span>${time ? `<span class="time">${time}</span>` : ""}</label>`; }).join("")}</div>
     <form data-form="daynote">
       <label class="full">${T.dayNote}<textarea id="dn-text" name="note" rows="3" placeholder="${T.dayNotePlaceholder}">${esc(done.note || "")}</textarea></label>
       <div class="full row"><button class="btn ghost small">${T.saveNote}</button></div>
@@ -331,7 +350,7 @@ function birds() {
         <label>${T.broken}<input type="number" id="eg-brk" name="broken" min="0" inputmode="numeric"></label>
         <button class="btn">${T.saveEggs}</button>
       </form>
-      ${listOf(S.eggs, "eggs", e => ({ t: T.eggRowFn(e.collected, e.broken), s: fmt(e.date), k: "bought" }))}`
+      ${listOf(S.eggs, "eggs", e => ({ t: T.eggRowFn(e.collected, e.broken), s: fmt(e.date), k: "egg" }))}`
     : `<p class="muted" style="margin:0;font-size:.9rem">${T.notLayingBodyFn(firstLay ? fmt(firstLay) : "")}</p>`}
   </section>
   <section class="panel"><h3>${T.flockHistory}</h3>${listOf(S.flock, "flock", e => ({ t: `${T.flockKind[e.kind] || e.kind}: ${e.count} · ${penName(e.penId)}${e.kind === "moved" ? " → " + penName(e.toPen) : ""}`, s: `${fmt(e.date)}${e.note ? " · " + e.note : ""}`, a: e.amount ? KES(e.amount) : "", k: e.kind }))}</section>`;
@@ -609,6 +628,7 @@ main.addEventListener("click", async e => {
 });
 main.addEventListener("change", e => {
   const c = e.target.closest("[data-chk]"); if (!c) return;
+  buzz(c.checked ? 14 : 6); c.closest(".chk").classList.toggle("done", c.checked);
   fb.setDoc(fb.doc(farmRef, "checklist", TODAY), { [c.dataset.chk]: c.checked }, { merge: true }).catch(showErr);
 });
 main.addEventListener("change", e => {
