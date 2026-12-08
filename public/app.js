@@ -7,7 +7,7 @@ import { makeXlsx } from "./xlsx.js";
 import { THEMES, applyTheme, savedTheme } from "./themes.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-12-08.5";
+const APP_VERSION = "2026-12-08.6";
 let theme = applyTheme(savedTheme());
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
@@ -488,7 +488,7 @@ function setup() {
   const v = (k, d = "") => esc(ep ? (ep[k] ?? d) : d);
   return `
   <section class="panel"><h3>${T.theme.title}</h3>
-    <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="swatch ${k === theme ? "on" : ""}" data-theme="${k}" aria-pressed="${k === theme}" style="--sw-bg:${t.bg};--sw-g:${t.g};--sw-gold:${t.gold};--sw-ink:${t.ink}"><span class="dot"></span><span class="n">${esc(T.themeNames[k] || k)}</span></button>`).join("")}</div>
+    <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="swatch ${k === theme ? "on" : ""}" data-swatch="${k}" aria-pressed="${k === theme}" style="--sw-bg:${t.bg};--sw-g:${t.g};--sw-gold:${t.gold};--sw-ink:${t.ink}"><span class="dot"></span><span class="n">${esc(T.themeNames[k] || k)}</span></button>`).join("")}</div>
     <p class="muted" style="font-size:.8rem;margin:0">${T.theme.body}</p>
   </section>
   <section class="panel"><h3>${T.farmSettings}</h3>
@@ -616,8 +616,8 @@ main.addEventListener("click", async e => {
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
   if (t.id === "push-on") return enablePush(t);
-  const sw = t.closest("[data-theme]");
-  if (sw) { theme = applyTheme(sw.dataset.theme); buzz(); render(); return; }
+  const sw = t.closest("[data-swatch]");
+  if (sw) { theme = applyTheme(sw.dataset.swatch); buzz(); render(); return; }
   if (t.id === "show-insight") { showInsight = true; buzz(); render(); return; }
   if (t.id === "hide-insight") { showInsight = false; render(); return; }
   if (t.id === "ask-insight") { t.disabled = true; fb.setDoc(fb.doc(farmRef, "flags", "insight"), { requested: new Date().toISOString(), requestedBy: S.user.email || "" }, { merge: true }).catch(showErr); flash(T.insight.requested); buzz(); return; }
