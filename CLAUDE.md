@@ -35,4 +35,4 @@ Deep green header (`renderHeader()`: greeting, date, sync line and a headline ca
 
 ## Local testing
 
-`npm run emulators` then open http://127.0.0.1:5000. On localhost the app uses the emulators under project `demo-oleraha`, and `window.__oleraha.signInAs("email")` signs in without Google. Playwright is installed globally in the cloud container; `PLAYWRIGHT_DIR=/opt/node-tools node scripts/icons.mjs` regenerates icons.
+`npm run emulators` then open http://127.0.0.1:5000. On localhost the app uses the emulators under project `demo-oleraha`, and `window.__oleraha.signInAs("email")` signs in without Google. The app icon (`public/icons/`, 8 Dec 2026) is a generated illustration Anthony supplied (rooster, hen, egg on green), cropped and sized with Pillow; `icon-1024.png` is the master. `scripts/icons.mjs` renders the old drawn SVG and is no longer used for the icon.
