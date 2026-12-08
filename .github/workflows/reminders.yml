@@ -17,6 +17,10 @@ on:
         description: "Send a 'reminders are working' message to every registered phone"
         type: boolean
         default: false
+      summary:
+        description: "Write a farm summary now (Claude)"
+        type: boolean
+        default: false
 
 concurrency:
   group: reminders
@@ -52,7 +56,7 @@ jobs:
         run: |
           if [ -z "$KEY" ] || [ -z "$ANTHROPIC_API_KEY" ]; then echo "Summary keys not all present; skipped."; exit 0; fi
           [ -f "$RUNNER_TEMP/sa.json" ] || printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
-          node scripts/insight.mjs
+          node scripts/insight.mjs ${{ inputs.summary && '--force' || '' }}
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
