@@ -37,7 +37,8 @@ const checklistDocs = {};
 for (let i = 0; i < 14; i++) { const d = C.addDays(today, -i); const doc = await farm.collection("checklist").doc(d).get(); if (doc.exists) checklistDocs[d] = doc.data(); }
 const S = { settings, pens, flock, feed, money, eggs, health, checklistDocs };
 const now = C.report(S, today, penName);
-const lastWeek = C.report(S, C.addDays(today, -7), penName);
+const weekFrom = C.weekStart(today), lastWeekEnd = C.addDays(weekFrom, -1), lastWeekFrom = C.weekStart(lastWeekEnd);
+const lastWeek = C.report(S, lastWeekEnd, penName);   // the full Monday-to-Sunday week before this one
 const since = d => x => x.date && x.date >= d;
 const fortnight = C.addDays(today, -14);
 const round = n => n == null ? null : Math.round(n);
@@ -46,8 +47,8 @@ const round = n => n == null ? null : Math.round(n);
 const context = {
   date: today, farm: farmDoc.data()?.name, breed: farmDoc.data()?.breed, readers: "Anthony (owner) and Lucia (runs the farm day to day)",
   flock: { alive: now.alive, arrived: now.arrived, sold: now.sold, died: now.died, mortalityPct: +now.mortality.toFixed(1), ageWeeks: now.ageWeeks, pens: now.pens, saleDate: now.saleDate || null, daysToSale: now.daysToSale, hens: now.hens, eggsOn: now.eggsOn, hensReach20WeeksOn: now.firstLay },
-  thisWeek: { died: now.diedThisWeek, sold: now.soldThisWeek, cashIn: round(now.money.week.in), cashOut: round(now.money.week.out), checklistDaysComplete: now.daysComplete, checklistDaysRecorded: now.daysRecorded },
-  lastWeek: { died: lastWeek.diedThisWeek, sold: lastWeek.soldThisWeek, cashIn: round(lastWeek.money.week.in), cashOut: round(lastWeek.money.week.out) },
+  thisWeek: { from: weekFrom, to: today, note: "Monday to today; on a Monday this is one day", died: now.diedThisWeek, sold: now.soldThisWeek, cashIn: round(now.money.week.in), cashOut: round(now.money.week.out), checklistDaysComplete: now.daysComplete, checklistDaysRecorded: now.daysRecorded },
+  lastWeek: { from: lastWeekFrom, to: lastWeekEnd, died: lastWeek.diedThisWeek, sold: lastWeek.soldThisWeek, cashIn: round(lastWeek.money.week.in), cashOut: round(lastWeek.money.week.out) },
   month: { cashIn: round(now.money.month.in), cashOut: round(now.money.month.out) },
   allTime: { cashIn: round(now.money.all.in), cashOut: round(now.money.all.out), cashInMinusOut: round(now.money.all.net), toRecoverPerBirdAlive: round(now.money.toRecoverPerBird), costPerBirdRaised: round(now.money.costPerBirdRaised), averagePerBirdSold: round(now.money.perBirdSold), spendingByCategory: Object.fromEntries(Object.entries(now.money.byCategory).map(([k, v]) => [k, round(v)])) },
   feed: { growersKg: round(now.feed.growers.kg), growersDays: +now.feed.growers.days.toFixed(1), maizeKg: now.feed.maize.any ? round(now.feed.maize.kg) : null, maizeDays: now.feed.maize.any ? +now.feed.maize.days.toFixed(1) : null, mixKgPerDay: +now.feed.rates.mix.toFixed(1), rateMeasuredFromBatches: now.feed.rates.measured, growersCostPerDayKSh: round(now.feed.feedCostPerDay), growersCostPerBirdPerDayKSh: +(now.feed.feedCostPerBirdDay || 0).toFixed(2), bagPriceKSh: settings.bagPrice, bagLastsDays: settings.mixDays },
