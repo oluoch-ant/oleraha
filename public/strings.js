@@ -263,6 +263,12 @@ export const T = {
   historyDone: "History loaded",
 
   // farm summary written by Claude
+  theme: {
+    title: "Look",
+    body: "Tap a colour to try it. The choice is kept on this phone only."
+  },
+  themeNames: { shamba: "Shamba", savannah: "Savannah", lake: "Lake", maasai: "Maasai", clay: "Clay", mombasa: "Mombasa", jacaranda: "Jacaranda", ink: "Ink", night: "Night", nairobi: "Nairobi night", kienyeji: "Kienyeji", sukuma: "Sukuma", yolk: "Yolk", sunrise: "Sunrise", rose: "Rose", tsavo: "Tsavo", stone: "Stone", sky: "Sky", forest: "Forest", ember: "Ember" },
+
   insight: {
     title: "How the farm is doing",
     show: "Farm summary",

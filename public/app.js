@@ -4,9 +4,11 @@ import * as C from "./calc.js";
 import { T } from "./strings.js";
 import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
+import { THEMES, applyTheme, savedTheme } from "./themes.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-12-08.4";
+const APP_VERSION = "2026-12-08.5";
+let theme = applyTheme(savedTheme());
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -174,6 +176,7 @@ function render() {
   else if (!S.ready) main.innerHTML = `<div class="panel"><p class="empty">${T.loading}</p></div>`;
   else if (S.farm === null) main.innerHTML = S.fromCache ? `<div class="panel"><p class="empty">${T.cantReach}</p></div>` : seedScreen();
   else main.innerHTML = { home, birds, feed, money, care, setup }[tab]();
+  if (tab === "setup") { const on = main.querySelector(".swatch.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }
   restoreForms(saved);
   if (inApp && tab === "home") countUp();
 }
@@ -484,6 +487,10 @@ function setup() {
   const ep = editingPen ? S.pens.find(p => p.id === editingPen) : null;
   const v = (k, d = "") => esc(ep ? (ep[k] ?? d) : d);
   return `
+  <section class="panel"><h3>${T.theme.title}</h3>
+    <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="swatch ${k === theme ? "on" : ""}" data-theme="${k}" aria-pressed="${k === theme}" style="--sw-bg:${t.bg};--sw-g:${t.g};--sw-gold:${t.gold};--sw-ink:${t.ink}"><span class="dot"></span><span class="n">${esc(T.themeNames[k] || k)}</span></button>`).join("")}</div>
+    <p class="muted" style="font-size:.8rem;margin:0">${T.theme.body}</p>
+  </section>
   <section class="panel"><h3>${T.farmSettings}</h3>
     <form data-form="settings">
       <label>${T.recordsStart}<input type="date" id="se-start" name="startDate" value="${esc(st.startDate)}" max="${TODAY}" required></label>
@@ -609,6 +616,8 @@ main.addEventListener("click", async e => {
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
   if (t.id === "push-on") return enablePush(t);
+  const sw = t.closest("[data-theme]");
+  if (sw) { theme = applyTheme(sw.dataset.theme); buzz(); render(); return; }
   if (t.id === "show-insight") { showInsight = true; buzz(); render(); return; }
   if (t.id === "hide-insight") { showInsight = false; render(); return; }
   if (t.id === "ask-insight") { t.disabled = true; fb.setDoc(fb.doc(farmRef, "flags", "insight"), { requested: new Date().toISOString(), requestedBy: S.user.email || "" }, { merge: true }).catch(showErr); flash(T.insight.requested); buzz(); return; }
