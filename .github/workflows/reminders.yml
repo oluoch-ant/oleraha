@@ -42,6 +42,17 @@ jobs:
           if [ -z "$KEY" ]; then echo "No reminders key in the repository secrets yet; nothing sent."; exit 0; fi
           printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
           node scripts/reminders.mjs ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.test && '--test' || '' }}
+      - name: Farm summary (Claude), when asked for or on Sunday morning
+        if: ${{ !inputs.dry_run }}
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_REMINDERS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GCLOUD_PROJECT: oleraha-poultry
+        run: |
+          if [ -z "$KEY" ] || [ -z "$ANTHROPIC_API_KEY" ]; then echo "Summary keys not all present; skipped."; exit 0; fi
+          [ -f "$RUNNER_TEMP/sa.json" ] || printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
+          node scripts/insight.mjs
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"

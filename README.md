@@ -61,6 +61,12 @@ Phones that press **Setup → Turn on reminders on this phone** get a notificati
 
 The job is `.github/workflows/reminders.yml`, every half hour, running `scripts/reminders.mjs`. To pause it, add a repository variable `REMINDERS_PAUSED` = `true`. To test what it would send: Actions → Reminders → Run workflow with *dry run* ticked. Locally: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-oleraha node scripts/reminders.mjs --dry-run --at 07:05`.
 
+## Farm summary written by Claude
+
+Money → **How the farm is doing** shows a short reading of the records (how it's going, what changed this week, what to watch, suggestions), written by Claude every Sunday morning and whenever someone presses **Ask for a fresh summary**. It runs in the same half-hourly job as the reminders, so a requested summary arrives within about half an hour, with a push notification when it's ready.
+
+One-off step: create an API key in the Claude Console (platform.claude.com → API keys) and add it on GitHub as a repository secret named `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions). Without it the step skips quietly. Each summary costs a few shillings' worth of API use. To see what it would send without writing anything: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-oleraha node scripts/insight.mjs --dry-run --force`.
+
 ## Letting someone else in
 
 Only the Gmail addresses listed in `firestore.rules` can read or write. Add an address to the list there, then run:

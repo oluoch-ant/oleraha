@@ -6,7 +6,7 @@ import { applySeed, applyHistory, HISTORY_VERSION } from "./seed.js";
 import { makeXlsx } from "./xlsx.js";
 import { firebaseConfig, FARM_ID, USE_EMULATORS, EMULATOR_PROJECT, USER_NAMES, VAPID_KEY } from "./firebase-config.js";
 
-const APP_VERSION = "2026-12-08.2";
+const APP_VERSION = "2026-12-08.3";
 window.__booted = true;
 const CONFIGURED = USE_EMULATORS || !!firebaseConfig.apiKey;
 
@@ -21,7 +21,7 @@ let TODAY = C.iso(new Date());
 
 /* ---------- state ---------- */
 const COLS = ["pens", "flock", "feed", "money", "eggs", "health"];
-const S = { user: null, farm: undefined, pens: [], flock: [], feed: [], money: [], eggs: [], health: [], checklist: {}, checklistDocs: {}, dismissed: {}, ready: false, denied: false, pending: {}, fromCache: false };
+const S = { user: null, farm: undefined, pens: [], flock: [], feed: [], money: [], eggs: [], health: [], checklist: {}, checklistDocs: {}, dismissed: {}, insights: [], insightFlag: {}, ready: false, denied: false, pending: {}, fromCache: false };
 const settings = () => C.withDefaults(S.farm && S.farm.settings);
 const penName = id => id === "all" ? T.allPens : (S.pens.find(p => p.id === id) || {}).name || "pen";
 const biggestPen = () => pensInUse().slice().sort((a, b) => C.penCount(b, S.flock) - C.penCount(a, S.flock))[0];
@@ -148,6 +148,8 @@ function subscribe() {
     done(c, q);
   }, onErr));
   unsubs.push(fb.onSnapshot(fb.doc(farmRef, "flags", "dismissed"), opts, s => { S.dismissed = s.exists() ? s.data() : {}; done("dismissed", s); }, onErr));
+  unsubs.push(fb.onSnapshot(fb.doc(farmRef, "flags", "insight"), opts, s => { S.insightFlag = s.exists() ? s.data() : {}; render(); }, () => {}));
+  unsubs.push(fb.onSnapshot(fb.query(col("insights"), fb.orderBy("created", "desc"), fb.limit(6)), opts, q => { S.insights = q.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
   unsubs.push(fb.onSnapshot(fb.query(col("checklist"), fb.where(fb.documentId(), ">=", C.addDays(TODAY, -60))), opts, q => {
     S.checklistDocs = {}; for (const d of q.docs) S.checklistDocs[d.id] = d.data();
     S.checklist[TODAY] = S.checklistDocs[TODAY] || {}; done("checklist", q);
@@ -287,7 +289,7 @@ function home() {
       <div class="stat"><span class="v kes">${KES(w.net)}</span><span class="l">${T.weekBalance}</span></div>
     </div>
   </section>
-  ${isSunday() ? reportPanel(true) : ""}`;
+  ${isSunday() ? insightPanel() + reportPanel(true) : ""}`;
 }
 
 const issues = () => C.findIssues({ ...S, settings: settings() }, TODAY, penName, S.dismissed).map(i => ({ ...i, text: i.text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, d) => fmt(d)) }));
@@ -423,6 +425,7 @@ function money() {
   const rep = reportData(), rec = editRec("money");
   const opt = c => `<option ${sel(c, rec && rec.category)}>${esc(c)}</option>`;
   return `
+  ${insightPanel()}
   ${reportPanel(false)}
   <section class="grid" style="grid-template-columns:1fr 1fr">
     <div class="stat card"><span class="v kes" style="color:var(--g)">${KES(m.in)}</span><span class="l">${T.inMonth}</span></div>
@@ -530,6 +533,18 @@ function listOf(arr, c, f) {
   return `<div class="list">${rows.slice(0, 100).map(x => { const r = f(x); return `<div class="item">${thumb(r.k)}<div class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div>${r.a ? `<span class="amt">${esc(r.a)}</span>` : ""}${r.nodel ? "" : `<button class="del" data-editrec="${c}" data-id="${esc(x.id)}">${T.edit}</button>` + delBtn(c, x.id, r.t)}</div>`; }).join("")}</div>`;
 }
 
+/* ---------- farm summary (Claude) ---------- */
+function insightPanel() {
+  const I = T.insight, latest = S.insights[0], f = S.insightFlag;
+  const pending = f.requested && (!f.lastRun || f.requested > f.lastRun);
+  const para = t => String(t).split(/\n+/).map(l => /^(How it's going|What changed this week|Watch|Suggestions)$/i.test(l.trim()) ? `<h3 style="margin-top:10px">${esc(l)}</h3>` : `<p style="margin:0 0 6px;font-size:.95rem;line-height:1.5">${esc(l)}</p>`).join("");
+  return `<section class="panel"><div class="row"><h3>${I.title}</h3>${latest ? `<span class="muted" style="font-size:.78rem">${I.writtenFn(fmt(latest.date), latest.why)}</span>` : ""}</div>
+    ${latest ? `<div>${para(latest.text)}</div>` : `<p class="empty">${I.none}</p>`}
+    <p class="muted" style="font-size:.8rem;margin:0">${I.body}</p>
+    ${pending ? `<p class="alert warn" style="margin:0">${I.pending}</p>` : `<button class="btn ghost" id="ask-insight">${I.ask}</button>`}
+  </section>`;
+}
+
 /* ---------- business health ---------- */
 const reportData = () => C.report({ ...S, settings: settings() }, TODAY, penName);
 function reportPanel(sunday) {
@@ -591,6 +606,7 @@ main.addEventListener("click", async e => {
   if (t.id === "seed") { t.disabled = true; try { await applySeed(fb, db, FARM_ID); flash(T.flashSaved); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "backup") return backup();
   if (t.id === "push-on") return enablePush(t);
+  if (t.id === "ask-insight") { t.disabled = true; fb.setDoc(fb.doc(farmRef, "flags", "insight"), { requested: new Date().toISOString(), requestedBy: S.user.email || "" }, { merge: true }).catch(showErr); flash(T.insight.requested); buzz(); return; }
   if (t.id === "push-off") return disablePush(t);
   if (t.id === "history") { t.disabled = true; try { await applyHistory(fb, db, FARM_ID, S.farm.historyVersion || 0, { notes: settings().notes }); flash(T.historyDone); } catch (err) { showErr(err); t.disabled = false; } return; }
   if (t.id === "share") return shareReport();

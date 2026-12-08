@@ -12,6 +12,7 @@
     "deploy": "npm run build && firebase deploy"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@firebase/rules-unit-testing": "^6.0.0",
     "@fontsource/dm-sans": "^5.3.1",
     "@fontsource/dm-serif-display": "^5.3.1",
